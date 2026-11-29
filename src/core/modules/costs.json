@@ -12,6 +12,7 @@
     "env-ad": 0.29,
     "env-adsr": 0.17,
     "env-ar": 0.15,
+    "eq": 0.43,
     "filter-allpass": 1.84,
     "filter-bp": 1.8,
     "filter-hp": 1.94,

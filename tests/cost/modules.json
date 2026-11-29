@@ -473,6 +473,21 @@
     "args": ""
   },
   {
+    "type": "eq",
+    "pd": "ge-eq",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
     "type": "shaper-soft",
     "pd": "ge-shaper-soft",
     "inlets": [

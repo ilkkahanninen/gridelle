@@ -754,6 +754,30 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * An EQ after the voices, once for all of them: the saws' lows lifted, a dip in the middle
+ * and a little more top.
+ */
+export const eqTone: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "EQ Tone",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { attack: 2, decay: 200, sustain: 0.7, release: 100 } },
+    { id: "ge4", type: "eq", x: 3, y: 0, params: { low: 6, lowfreq: 150, mid: -4, midfreq: 900, width: 1.2, high: 3, highfreq: 5000 } },
+    { id: "ge5", type: "audio-out", x: 5, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "left" } },
+  ],
+  pages: [],
+}, ["ge4", "ge5"]);
+
+/**
  * Aux as a switch: an Aux module before the voices, whose Latched is the Octave input of a
  * Transpose before every voice's Saw. One press of Aux plays everything an octave up, the
  * next back down, and the LED shows which.
@@ -954,6 +978,7 @@ export const fixtures = {
   "macro-knob": macroKnob,
   "hard-sync": hardSync,
   "aux-octave": auxOctave,
+  "eq-tone": eqTone,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,

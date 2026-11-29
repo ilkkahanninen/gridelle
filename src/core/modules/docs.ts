@@ -62,6 +62,7 @@ export const MODULE_DOCS: Record<string, string> = {
   "filter-resonator": "A filter that rings at the cutoff.",
   "filter-soft-lp": "A gentle low-pass, 6 dB an octave.",
   "filter-soft-hp": "A gentle high-pass, 6 dB an octave.",
+  eq: "Tone in three bands: a low shelf, a peak between and a high shelf.",
 
   // Shapers
   "shaper-soft": "Rounds off the peaks, like an overdriven amplifier.",

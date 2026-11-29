@@ -33,7 +33,8 @@ export const VANILLA_049_OBJECTS: ReadonlySet<string> = new Set([
   "delwrite~", "delread~", "vd~", "samphold~",
   // analysis and routing
   "threshold~", "env~", "snapshot~", "throw~", "catch~", "send~", "s~", "receive~", "r~",
-  // expr family (vanilla since 0.47; confirm on the device before modules rely on it)
+  // expr family: built into Pd since 0.47 ("included in Pd proper, not loaded as externs",
+  // its release notes), so in the device's 0.49 binary. The EQ uses expr.
   "expr", "expr~",
 ]);
 

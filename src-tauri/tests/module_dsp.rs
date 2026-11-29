@@ -74,6 +74,7 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-math-add" | "ge-math-multiply" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
         "ge-math-abs" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
         "ge-math-constant" => &[],
+        "ge-eq" => &[Main, Setting, Setting, Setting, Setting, Setting, Setting, Setting],
         "ge-aux" => &[],
         "ge-control-knob" => &[Setting],
         "ge-math-scale" | "ge-math-smooth" => &[Main, Setting, Setting],
@@ -1278,6 +1279,84 @@ fn set(pd: &mut Pd, settings: &[(&str, f32)]) {
 
 /// The All-pass lets every frequency through at full level and turns its phase by half a
 /// cycle at the cutoff, so that added to its input it leaves a notch there.
+/// The gain in dB at `hz` of the EQ's three cookbook biquads in a row: a low shelf (dB, Hz),
+/// a peak (dB, Hz, octaves) and a high shelf (dB, Hz), the shelves at slope 1.
+fn eq_db(hz: f32, low: (f64, f64), mid: (f64, f64, f64), high: (f64, f64)) -> f32 {
+    let rate = SAMPLE_RATE as f64;
+    let w = 2.0 * std::f64::consts::PI * hz as f64 / rate;
+    // |x0 + x1 z^-1 + x2 z^-2| on the unit circle.
+    let size = |x: [f64; 3]| {
+        let re = x[0] + x[1] * w.cos() + x[2] * (2.0 * w).cos();
+        let im = x[1] * w.sin() + x[2] * (2.0 * w).sin();
+        (re * re + im * im).sqrt()
+    };
+    let shelf = |(gain, at): (f64, f64), high: bool| {
+        let a = 10f64.powf(gain / 40.0);
+        let w0 = 2.0 * std::f64::consts::PI * at / rate;
+        let (c, s) = (w0.cos(), (2.0 * a).sqrt() * w0.sin());
+        let k = if high { -1.0 } else { 1.0 };
+        let b = [a * ((a + 1.0) - k * (a - 1.0) * c + s), 2.0 * k * a * ((a - 1.0) - k * (a + 1.0) * c), a * ((a + 1.0) - k * (a - 1.0) * c - s)];
+        let d = [(a + 1.0) + k * (a - 1.0) * c + s, -2.0 * k * ((a - 1.0) + k * (a + 1.0) * c), (a + 1.0) + k * (a - 1.0) * c - s];
+        size(b) / size(d)
+    };
+    let peak = |(gain, at, width): (f64, f64, f64)| {
+        let a = 10f64.powf(gain / 40.0);
+        let w0 = 2.0 * std::f64::consts::PI * at / rate;
+        let alpha = w0.sin() * (2f64.ln() / 2.0 * width * w0 / w0.sin()).sinh();
+        size([1.0 + alpha * a, -2.0 * w0.cos(), 1.0 - alpha * a]) / size([1.0 + alpha / a, -2.0 * w0.cos(), 1.0 - alpha / a])
+    };
+    (20.0 * (shelf(low, false) * peak(mid) * shelf(high, true)).log10()) as f32
+}
+
+/// The EQ, a sine of `t-freq` Hz at its In: at the settings given, its gain in dB at each
+/// frequency. Its settings are read every 10 ms; `settled` waits for them.
+fn eq_gains(pd: &mut Pd, dir: &Path, settings: &[(&str, f32)], frequencies: &[f32]) -> Vec<f32> {
+    with_module(pd, dir, "ge-eq", &["r t-freq", "osc~ 440"], &[[0, 0, 1, 0]], [Some(1), None, None], to_left, |pd| {
+        set(pd, settings);
+        frequencies
+            .iter()
+            .map(|&hz| {
+                pd.send_float("t-freq", hz);
+                db(amplitude_at(&settled(pd, 0.5).0, hz))
+            })
+            .collect()
+    })
+}
+
+/// The EQ: each band alone where it is meant to act, and the three together against the
+/// response its cookbook biquads have, at frequencies across the range.
+fn eq(pd: &mut Pd, dir: &Path) {
+    const FLAT: [(&str, f32); 7] = [("low", 0.0), ("lowfreq", 200.0), ("mid", 0.0), ("midfreq", 1000.0), ("width", 1.0), ("high", 0.0), ("highfreq", 4000.0)];
+    let with = |changes: &[(&'static str, f32)]| {
+        let mut all = FLAT.to_vec();
+        all.extend_from_slice(changes);
+        all
+    };
+    let flat = eq_gains(pd, dir, &FLAT, &[60.0, 1000.0, 10000.0]);
+    for (hz, gain) in [60.0, 1000.0, 10000.0].iter().zip(&flat) {
+        close(*gain, 0.0, 0.01, &format!("eq at 0 dB passes {hz} Hz as it is"));
+    }
+    let peak = eq_gains(pd, dir, &with(&[("mid", -9.0)]), &[1000.0]);
+    close(peak[0], -9.0, 0.05, "the peak is its Mid gain at its Mid frequency");
+    let low = eq_gains(pd, dir, &with(&[("low", 12.0)]), &[25.0, 5000.0]);
+    close(low[0], 12.0, 0.3, "the low shelf is its gain well below its frequency");
+    close(low[1], 0.0, 0.1, "and nothing well above");
+    let high = eq_gains(pd, dir, &with(&[("high", -6.0)]), &[15000.0, 100.0]);
+    close(high[0], -6.0, 0.3, "the high shelf is its gain well above its frequency");
+    close(high[1], 0.0, 0.1, "and nothing well below");
+
+    let all = [("low", 9.0), ("lowfreq", 150.0), ("mid", -6.0), ("midfreq", 1200.0), ("width", 0.7), ("high", 4.5), ("highfreq", 6000.0)];
+    let frequencies = [40.0, 150.0, 400.0, 900.0, 1200.0, 1700.0, 3000.0, 6000.0, 12000.0, 18000.0];
+    let measured = eq_gains(pd, dir, &all, &frequencies);
+    let mut worst = 0.0f32;
+    for (hz, gain) in frequencies.iter().zip(&measured) {
+        let expected = eq_db(*hz, (9.0, 150.0), (-6.0, 1200.0, 0.7), (4.5, 6000.0));
+        close(*gain, expected, 0.1, &format!("eq at {hz} Hz"));
+        worst = worst.max((gain - expected).abs());
+    }
+    println!("ge-eq: each band alone as set; three together within {worst:.3} dB of the cookbook response at {} frequencies", frequencies.len());
+}
+
 fn all_pass(pd: &mut Pd, dir: &Path) {
     let boxes = ["r t-freq", "osc~ 440", "r t-mod", "sig~ 0"];
     let connections = [[0, 0, 1, 0], [2, 0, 3, 0]];
@@ -2583,6 +2662,12 @@ fn with_setting(pd: &mut Pd, dir: &Path, name: &str, inlet: usize, receiver: &st
             }
             measure(pd)
         })
+    } else if name == "ge-eq" {
+        // Every band set to act on the 220 Hz tone, so that a setting's input has something to change.
+        with_shaper(pd, dir, name, |pd| {
+            set(pd, &[("low", 6.0), ("lowfreq", 300.0), ("mid", -6.0), ("midfreq", 400.0), ("width", 1.0), ("high", 6.0), ("highfreq", 1000.0)]);
+            measure(pd)
+        })
     } else if name == "ge-control-knob" {
         // From 0 to 1: the output is Value x In. Unset, both would be 0, and so would every render.
         with_values(pd, dir, name, |pd| {
@@ -2661,6 +2746,9 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-fx-reverb", 2, "decay", 2.0, 0.25),
         ("ge-fx-reverb", 3, "damp", 0.8, 0.5),
         ("ge-fx-reverb", 4, "mix", 0.8, 0.5),
+        ("ge-eq", 1, "low", 12.0, 0.5),
+        ("ge-eq", 4, "midfreq", 2000.0, 0.5),
+        ("ge-eq", 5, "width", 2.0, 0.5),
         ("ge-filter-allpass", 1, "cutoff", 4000.0, 0.25),
         ("ge-filter-ladder", 1, "cutoff", 4000.0, 0.25),
         ("ge-filter-ladder", 3, "res", 0.8, 0.5),
@@ -2793,6 +2881,7 @@ fn modules_do_what_they_are_designed_to() {
     lfo(&mut pd, &dir);
     random(&mut pd, &dir);
     all_pass(&mut pd, &dir);
+    eq(&mut pd, &dir);
     delay(&mut pd, &dir);
     chorus(&mut pd, &dir);
     phaser(&mut pd, &dir);

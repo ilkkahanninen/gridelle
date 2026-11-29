@@ -818,6 +818,39 @@ const DEFS: ModuleDef[] = [
   // The gentle 6 dB an octave of Pd's `lop~` and `hip~`, with no resonance.
   filter("filter-soft-lp", "Soft Low-pass", { res: false }),
   filter("filter-soft-hp", "Soft High-pass", { res: false }),
+  {
+    // Tone in three bands: a low shelf, a peak and a high shelf ("cookbook" biquads on Pd's
+    // biquad~, the shelves at slope 1). A setting is its knob times its input, read every
+    // 10 ms: the coefficients are worked out with expr when one changes, not per sample.
+    type: "eq",
+    name: "EQ",
+    category: "filter",
+    width: 2,
+    height: 5,
+    layout: "rows",
+    inputs: [
+      audioInput,
+      settingInput("low", "Low"),
+      settingInput("lowfreq", "Low frequency"),
+      settingInput("mid", "Mid"),
+      settingInput("midfreq", "Mid frequency"),
+      settingInput("width", "Width"),
+      settingInput("high", "High"),
+      settingInput("highfreq", "High frequency"),
+    ],
+    outputs: [audioOutput],
+    params: [
+      { id: "low", label: "Low", min: -18, max: 18, default: 0, curve: "lin", unit: "dB", decimals: 1 },
+      { id: "lowfreq", label: "Low frequency", short: "Low f", min: 20, max: 1000, default: 200, curve: "exp", unit: "Hz" },
+      { id: "mid", label: "Mid", min: -18, max: 18, default: 0, curve: "lin", unit: "dB", decimals: 1 },
+      { id: "midfreq", label: "Mid frequency", short: "Mid f", min: 100, max: 10000, default: 1000, curve: "exp", unit: "Hz" },
+      // Of the peak, in octaves between the points where it is half its height in dB.
+      { id: "width", label: "Width", min: 0.1, max: 4, default: 1, curve: "exp", unit: "oct", decimals: 2 },
+      { id: "high", label: "High", min: -18, max: 18, default: 0, curve: "lin", unit: "dB", decimals: 1 },
+      { id: "highfreq", label: "High frequency", short: "High f", min: 1000, max: 18000, default: 4000, curve: "exp", unit: "Hz" },
+    ],
+    pd: "ge-eq",
+  },
   // tanh: rounds the peaks off, more and more squarely as it is driven. Bias shifts the
   // signal first, so one side clips sooner: the even harmonics of a tube stage.
   driven("shaper-soft", "Soft Clip", { label: "Drive", max: 36, default: 6 }, [
