@@ -25,6 +25,8 @@ import {
   findFreeCell,
   makeRoom,
   moduleName,
+  passesWhenBypassed,
+  toggleBypass,
   settingName,
   moveModules,
   moveArea,
@@ -244,6 +246,32 @@ describe("parameters", () => {
     const patched = connect(doc, port("ge1", "out"), port("ge2", "pitch"));
     expect(patched).not.toBe(doc);
     expect(togglePrecord(patched, "ge2", "pitch")).toBe(patched);
+  });
+});
+
+describe("bypass", () => {
+  const doc = build(["osc-saw", 0, 0], ["filter-lp", 2, 0], ["amp", 4, 0]);
+
+  it("bypasses the selected modules, and brings them back once all are", () => {
+    const one = toggleBypass(doc, new Set(["ge2"]));
+    expect(one.modules.map((m) => !!m.bypassed)).toEqual([false, true, false]);
+    // One of the two playing: both bypassed. Both bypassed: both playing, with no field left.
+    const both = toggleBypass(one, new Set(["ge1", "ge2"]));
+    expect(both.modules.map((m) => !!m.bypassed)).toEqual([true, true, false]);
+    const back = toggleBypass(both, new Set(["ge1", "ge2"]));
+    expect(back).toEqual(doc);
+    // Nothing that is a module: the same document.
+    expect(toggleBypass(doc, new Set(["voices"]))).toBe(doc);
+    // It is saved, and read back.
+    expect(parseDocument(serializeDocument(one)).modules[1].bypassed).toBe(true);
+  });
+
+  it("lets a signal through a module in a chain, and none out of one that makes it", () => {
+    const through = (type: string) => passesWhenBypassed(getModuleDef(type)!);
+    const chained = ["filter-lp", "fx-delay", "shaper-soft", "eq", "amp", "attenuator", "compressor", "pitch-glide", "pitch-quantize", "arpeggiator", "sample-hold", "math-scale"];
+    const makers = ["osc-saw", "osc-wavetable", "noise", "lfo", "env-adsr", "keys", "clock", "sequencer", "math-constant", "knob", "aux", "follower", "audio-out", "scope"];
+    expect(chained.filter((type) => !through(type))).toEqual([]);
+    expect(makers.filter(through)).toEqual([]);
   });
 });
 

@@ -144,6 +144,15 @@ function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleD
           }
         />
         {module.name?.trim() && <span className="inspector-type">{def.name}</span>}
+        <button
+          type="button"
+          className={`inspector-bypass${module.bypassed ? " inspector-bypass-on" : ""}`}
+          aria-pressed={!!module.bypassed}
+          title={module.bypassed ? "Bypassed: not in the patch (⌘B)" : "Bypass: take out of the patch (⌘B)"}
+          onClick={() => useEditor.getState().apply((doc) => ops.toggleBypass(doc, new Set([module.id])))}
+        >
+          Bypass
+        </button>
       </header>
 
       {MODULE_DOCS[def.type] && (

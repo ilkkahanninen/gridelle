@@ -754,6 +754,33 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * Basic Synth's chain with two modules bypassed: the Low-pass, which the saw then skips on
+ * its way to the Amp, and an LFO on the saw's Fine tune, which then gives nothing. The
+ * Low-pass's Cutoff is on a knob, which is not on the Organelle while it is bypassed.
+ */
+export const bypass: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Bypass",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "filter-lp", x: 2, y: 0, params: { cutoff: 300 }, bypassed: true },
+    { id: "ge3", type: "amp", x: 4, y: 0, params: {} },
+    { id: "ge4", type: "audio-out", x: 5, y: 0, params: {} },
+    { id: "ge5", type: "env-adsr", x: 0, y: 3, params: { attack: 2, decay: 200, sustain: 0.7, release: 100 } },
+    { id: "ge6", type: "lfo", x: 2, y: 3, params: { rate: 5 }, bypassed: true },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge3", port: "cv" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "left" } },
+    { from: { module: "ge6", port: "out" }, to: { module: "ge1", port: "fine" } },
+  ],
+  pages: [{ name: "Tone", knobs: [{ module: "ge2", param: "cutoff" }, { module: "ge1", param: "tune" }, null, null] }],
+}, ["ge4"]);
+
+/**
  * An EQ after the voices, once for all of them: the saws' lows lifted, a dip in the middle
  * and a little more top.
  */
@@ -979,6 +1006,7 @@ export const fixtures = {
   "hard-sync": hardSync,
   "aux-octave": auxOctave,
   "eq-tone": eqTone,
+  bypass,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,

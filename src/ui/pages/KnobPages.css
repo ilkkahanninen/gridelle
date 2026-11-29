@@ -146,6 +146,12 @@
   cursor: pointer;
 }
 
+/* A setting of a bypassed module: kept, but not on the Organelle until it plays again. */
+.pages-knob-bypassed {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
 .pages-knob-target:hover {
   background: var(--surface-raised);
 }

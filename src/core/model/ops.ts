@@ -212,7 +212,12 @@ export function moveModules(doc: PatchDocument, ids: ReadonlySet<ModuleId>, delt
  * feeds whatever its first output fed. That undoes `addModuleAtPort`, and it looks
  * through a run of removed modules. Cables on its other ports go with it.
  */
-export function removeModules(doc: PatchDocument, picked: ReadonlySet<ModuleId>): PatchDocument {
+export function removeModules(
+  doc: PatchDocument,
+  picked: ReadonlySet<ModuleId>,
+  /** Which removed modules let a signal through from their first input to their first output. */
+  through: (def: ModuleDef) => boolean = () => true,
+): PatchDocument {
   // A unison group goes with all that is in it.
   const groups = groupsOf(doc).filter((g) => picked.has(g.id));
   const ids = new Set([...picked, ...doc.modules.filter((m) => groups.some((g) => containerOf(doc, m) === g.id)).map((m) => m.id)]);
@@ -227,7 +232,7 @@ export function removeModules(doc: PatchDocument, picked: ReadonlySet<ModuleId>)
     const module = doc.modules.find((m) => m.id === ref.module);
     const def = module && getModuleDef(module.type);
     const input = def?.inputs[0];
-    if (!input || def.outputs[0]?.id !== ref.port) return null;
+    if (!input || def.outputs[0]?.id !== ref.port || !through(def)) return null;
     const feed = doc.cables.find((c) => c.to.module === ref.module && c.to.port === input.id);
     return feed ? standIn(feed.from, seen) : null;
   };
@@ -881,6 +886,39 @@ export function settingName(
 ): string {
   const name = moduleName(module, def);
   return param.bare ? name : `${name} ${param.label}`;
+}
+
+/**
+ * Whether a bypassed module lets the signal at its first input through to its first output,
+ * or gives nothing. It lets it through where it sits in a chain: the two carry the same kind
+ * of signal (audio, a pitch, notes), and the input is not a control, a setting's or one that
+ * rests at a value (a filter, an effect, Glide, the Arpeggiator, an operator's first input;
+ * the Amp's and the Attenuator's In carry their Level and count). A module that makes a
+ * signal gives nothing: an oscillator from a pitch, an LFO, an envelope, a Clock from Run.
+ */
+export function passesWhenBypassed(def: ModuleDef): boolean {
+  const [input, output] = [def.inputs[0], def.outputs[0]];
+  if (!input || !output || input.unpatched !== undefined) return false;
+  return (input.kind ?? "signal") === (output.kind ?? "signal") && input.hint === output.hint && (!input.param || input.hint === "audio");
+}
+
+/**
+ * Bypass the selected modules, or bring them back: when any of them plays, all of them are
+ * bypassed, and when all are bypassed, all play again. Groups in the selection are left alone.
+ */
+export function toggleBypass(doc: PatchDocument, selection: ReadonlySet<ModuleId>): PatchDocument {
+  const picked = doc.modules.filter((m) => selection.has(m.id));
+  if (picked.length === 0) return doc;
+  const bypass = picked.some((m) => !m.bypassed);
+  return {
+    ...doc,
+    modules: doc.modules.map((m) => {
+      if (!selection.has(m.id) || Boolean(m.bypassed) === bypass) return m;
+      if (bypass) return { ...m, bypassed: true };
+      const { bypassed: _, ...playing } = m;
+      return playing;
+    }),
+  };
 }
 
 /** Set how many notes play at once: a whole number from `MIN_VOICES` to `MAX_VOICES`. */

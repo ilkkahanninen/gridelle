@@ -48,6 +48,8 @@ interface EditorState {
   wrapSelection(): ModuleId | null;
   /** Take away the selected unison groups, keeping what is in them (`ops.ungroup`), and select that. */
   ungroupSelection(): ModuleId[];
+  /** Bypass the selected modules, or bring them back if all of them are bypassed (`ops.toggleBypass`). */
+  bypassSelection(): void;
 
   /** Replace the document (New, Open). Clears history and selection. */
   load(doc: PatchDocument, filePath: string | null): void;
@@ -150,6 +152,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     if (added.length > 0) set({ selection: new Set(added), selectedCable: null });
     return added;
+  },
+
+  bypassSelection() {
+    get().apply((doc) => ops.toggleBypass(doc, get().selection));
   },
 
   ungroupSelection() {

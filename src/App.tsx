@@ -53,6 +53,8 @@ function useShortcuts() {
         run("duplicate");
       } else if (command && key === "g") {
         run(e.shiftKey ? "ungroup" : "group");
+      } else if (command && key === "b") {
+        run("bypass");
       } else if (key === "delete" || key === "backspace") {
         run("delete");
       } else if (key === "escape" && useUi.getState().assigning) {

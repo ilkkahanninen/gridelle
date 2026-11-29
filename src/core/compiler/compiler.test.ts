@@ -1,11 +1,13 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { auxOctave, basicSynth, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
+import { auxOctave, basicSynth, bypass, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
 import * as ops from "../model/ops";
 import { DEFAULT_VOICING, DOCUMENT_VERSION, type PatchDocument, type Voicing } from "../model/types";
 import { objectBoxes, objectClasses } from "../pd/inspect";
 import { PD_EXTRA_049, VANILLA_049_OBJECTS } from "../pd/vanilla049";
 import { abstractionLibrary } from "../pdlib";
+import { estimateCpu } from "../cost";
+import { analyze } from "./analyze";
 import { compile } from "./index";
 import { structureKey } from "./structure";
 
@@ -712,6 +714,30 @@ describe("knob pages", () => {
     expect(unused.files["main.pd"]).not.toContain("ge-page");
     expect(unused.files["ge-knob.pd"]).toBeUndefined();
     expect(unused.knobSlots).toEqual([]);
+  });
+
+  it("leaves a bypassed module out, the chain going past it, or nothing coming of it", () => {
+    const result = compile(bypass, abstractionLibrary);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    const voice = result.files["voice.pd"];
+    expect(voice).not.toContain("ge-filter-lp");
+    expect(voice).not.toContain("ge-lfo");
+    expect(Object.keys(result.files)).not.toContain("ge-filter-lp.pd");
+    // The saw goes straight to the Amp; the saw's Fine tune has no cable and holds 1.
+    const { wires, constants } = analyze(bypass);
+    expect(wires.map((w) => `${w.from}>${w.to}`)).toContain("ge1>ge3");
+    expect(constants.some((c) => c.to === "ge1")).toBe(true);
+    // Its knob is not on the Organelle, its settings are not sent, and nothing warns.
+    expect(result.knobSlots.map((s) => s.param)).toEqual(["ge1-tune"]);
+    expect(result.params.some((p) => p.receiver.startsWith("ge2-") || p.receiver.startsWith("ge6-"))).toBe(false);
+    // Nor does it count on the CPU.
+    expect(estimateCpu(bypass).parts.map((p) => p.module)).not.toContain("ge2");
+
+    // Brought back, it is a change of structure, and is in the patch.
+    const playing = ops.toggleBypass(bypass, new Set(["ge2", "ge6"]));
+    expect(structureKey(playing)).not.toBe(structureKey(bypass));
+    expect(compile(playing, abstractionLibrary).files["voice.pd"]).toContain("ge-filter-lp ge2;");
   });
 
   it("gives Aux to an Aux module: Aux steps no pages, and the LED shows Latched", () => {

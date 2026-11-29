@@ -234,6 +234,7 @@ export const ModuleTile = memo(function ModuleTile({
   if (selected) classes.push("tile-selected");
   if (offset) classes.push("tile-dragging");
   if (blocked) classes.push("tile-blocked");
+  if (module.bypassed) classes.push("tile-bypassed");
   // A tile one cell wide has no room for the picture beside its name: it goes below.
   const narrow = def.width === 1;
   if (narrow) classes.push("tile-narrow");

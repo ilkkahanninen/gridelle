@@ -90,8 +90,8 @@ export function KnobPages() {
               {module && def && param ? (
                 <>
                   <button
-                    className="pages-knob-target"
-                    title="Show this module"
+                    className={`pages-knob-target${module.bypassed ? " pages-knob-bypassed" : ""}`}
+                    title={module.bypassed ? "Bypassed, so not on the Organelle. Show this module" : "Show this module"}
                     onClick={() => useEditor.getState().select([module.id])}
                   >
                     <span className="pages-swatch" />

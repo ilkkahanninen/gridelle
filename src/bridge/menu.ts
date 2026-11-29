@@ -39,6 +39,7 @@ async function build(): Promise<void> {
   const remove = await item("Delete", "delete", undefined, false);
   const group = await item("Put in Unison Group", "group", "CmdOrCtrl+G", false);
   const ungroup = await item("Ungroup", "ungroup", "CmdOrCtrl+Shift+G", false);
+  const bypass = await item("Bypass", "bypass", "CmdOrCtrl+B", false);
 
   const menu = await Menu.new({
     items: [
@@ -80,6 +81,7 @@ async function build(): Promise<void> {
           await PredefinedMenuItem.new({ item: "Paste" }),
           duplicate,
           remove,
+          bypass,
           await textOr("Select All", "selectAll", "selectAll", "CmdOrCtrl+A"),
           await separator(),
           group,
@@ -96,11 +98,12 @@ async function build(): Promise<void> {
   await menu.setAsAppMenu();
 
   // What applies to the selection is greyed out without one, and grouping where it cannot be done.
-  let shown = { any: false, groupable: false, grouped: false };
+  let shown = { any: false, modules: false, groupable: false, grouped: false };
   const update = () => {
     const { doc, selection } = useEditor.getState();
     const now = {
       any: selection.size > 0,
+      modules: doc.modules.some((m) => selection.has(m.id)),
       groupable: ops.wrapProblem(doc, selection) === null,
       grouped: groupsOf(doc).some((g) => selection.has(g.id)),
     };
@@ -108,6 +111,7 @@ async function build(): Promise<void> {
       void duplicate.setEnabled(now.any);
       void remove.setEnabled(now.any);
     }
+    if (now.modules !== shown.modules) void bypass.setEnabled(now.modules);
     if (now.groupable !== shown.groupable) void group.setEnabled(now.groupable);
     if (now.grouped !== shown.grouped) void ungroup.setEnabled(now.grouped);
     shown = now;

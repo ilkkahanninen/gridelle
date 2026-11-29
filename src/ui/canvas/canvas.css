@@ -61,6 +61,12 @@
   outline-color: var(--danger);
 }
 
+/* Bypassed: not in the patch, its tile only a placeholder. */
+.tile-bypassed {
+  opacity: 0.4;
+  filter: saturate(0.2);
+}
+
 /* The module's picture and its name, side by side at the top. */
 .tile-name {
   position: absolute;
@@ -411,6 +417,16 @@
 .cable-selected .cable-shadow {
   stroke: var(--text);
   stroke-width: 7;
+}
+
+/* To or from a bypassed module: faint and broken, as nothing goes that way. */
+.cable-bypassed .cable-line {
+  stroke-dasharray: 5 6;
+  opacity: 0.35;
+}
+
+.cable-bypassed .cable-shadow {
+  opacity: 0.3;
 }
 
 .cable-dragging {

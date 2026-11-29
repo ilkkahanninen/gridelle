@@ -42,6 +42,7 @@ export function parseDocument(text: string): PatchDocument {
         Number.isInteger(m.y) &&
         isNumberMap(m.params) &&
         (m.name === undefined || typeof m.name === "string") &&
+        (m.bypassed === undefined || typeof m.bypassed === "boolean") &&
         (m.precords === undefined || (isRecord(m.precords) && Object.values(m.precords).every((b) => typeof b === "boolean"))),
     );
   const cablesOk = Array.isArray(data.cables) && data.cables.every((c) => isRecord(c) && isPortRef(c.from) && isPortRef(c.to));

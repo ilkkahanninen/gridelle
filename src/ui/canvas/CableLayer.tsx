@@ -23,6 +23,9 @@ interface Props {
  */
 export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPortPointerDown }: Props) {
   const selectedCable = useEditor((s) => s.selectedCable);
+  const modules = useEditor((s) => s.doc.modules);
+  // A cable to or from a bypassed module carries nothing there.
+  const bypassed = new Set(modules.filter((m) => m.bypassed).map((m) => m.id));
   const drag = useUi((s) => s.cableDrag);
 
   const dragFrom = drag && portPoint(drag.anchor, drag.anchorSide);
@@ -46,7 +49,9 @@ export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPor
         return (
           <g
             key={`${cable.from.module}.${cable.from.port}>${cable.to.module}.${cable.to.port}`}
-            className={`cable hint-${hintOf(cable)}${selected ? " cable-selected" : ""}`}
+            className={`cable hint-${hintOf(cable)}${selected ? " cable-selected" : ""}${
+              bypassed.has(cable.from.module) || bypassed.has(cable.to.module) ? " cable-bypassed" : ""
+            }`}
             onPointerDown={(e) => {
               // A cable's end lies on top of its port; a press there is meant for the port.
               const port = portUnder(e.clientX, e.clientY);

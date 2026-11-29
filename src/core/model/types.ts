@@ -24,6 +24,13 @@ export interface ModuleInstance {
   /** Parameter values in real units, by parameter id. Missing entries use the default. */
   params: Record<string, number>;
   /**
+   * Taken out of the patch as if it were not there (`compiler/bypass.ts`), in the preview and
+   * in what is exported: where its first input and first output carry the same kind of
+   * signal, what fed the one goes to what the other fed (`ops.passesWhenBypassed`); otherwise
+   * its outputs give nothing. Absent when it is not bypassed.
+   */
+  bypassed?: boolean;
+  /**
    * Pre-cord overrides by input port id. A port with a pre-cord is fed from the
    * voice's pitch/gate/velocity when it has no cable, unless set to `false` here.
    */

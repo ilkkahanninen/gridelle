@@ -30,6 +30,7 @@ export function structureKey(doc: PatchDocument): string {
       placement(doc, m),
       containerOf(doc, m),
       onKnobs.has(m.id) ? (m.name?.trim() ?? "") : "",
+      m.bypassed ? 1 : 0,
       (getModuleDef(m.type)?.params ?? []).filter((p) => p.argument).map((p) => m.params[p.id] ?? p.default),
       Object.entries(m.precords ?? {})
         .filter(([, enabled]) => !enabled)

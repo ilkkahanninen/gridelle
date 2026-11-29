@@ -19,7 +19,8 @@ export type Command =
   | "delete"
   | "selectAll"
   | "group"
-  | "ungroup";
+  | "ungroup"
+  | "bypass";
 
 const RUN: Record<Command, () => void> = {
   new: () => void newPatch(),
@@ -41,6 +42,7 @@ const RUN: Record<Command, () => void> = {
   },
   group: () => void useEditor.getState().wrapSelection(),
   ungroup: () => void useEditor.getState().ungroupSelection(),
+  bypass: () => useEditor.getState().bypassSelection(),
 };
 
 /** Where a command came from: a key the page saw, or the menu bar (a click, or its shortcut). */
