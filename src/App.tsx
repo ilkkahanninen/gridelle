@@ -4,6 +4,7 @@ import { cancelAssign } from "./state/assign";
 import { installMenu } from "./bridge/menu";
 import { runCommand, type Command } from "./state/commands";
 import { startPreviewSync } from "./state/preview";
+import { startQuitGuard } from "./state/quit";
 import { useEditor } from "./state/store";
 import { useUi } from "./state/ui";
 import { isTextField } from "./ui/textField";
@@ -99,6 +100,8 @@ function App() {
   useEffect(() => void startPresets(), []);
   // The desktop app's menu bar; nothing in a plain browser.
   useEffect(() => void installMenu(), []);
+  // Quitting or closing the window with unsaved changes asks first; nothing in a plain browser.
+  useEffect(() => startQuitGuard(), []);
   useShortcuts();
   useAssignCancel();
 

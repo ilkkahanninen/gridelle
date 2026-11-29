@@ -4,6 +4,7 @@ pub mod samples;
 pub mod wavetable;
 pub mod organelle;
 pub mod presets;
+pub mod quit;
 
 use std::collections::HashMap;
 
@@ -211,6 +212,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            quit::install(app.handle());
             let state = start_engine(app.handle());
             if let Err(e) = &state.0 {
                 eprintln!("preview engine did not start: {e}");
@@ -218,6 +220,7 @@ pub fn run() {
             app.manage(state);
             Ok(())
         })
+        .on_window_event(quit::on_window_event)
         .invoke_handler(tauri::generate_handler![
             engine_status,
             engine_load,
@@ -234,7 +237,9 @@ pub fn run() {
             presets_seed,
             read_text_file,
             export_patch,
-            organelle_send
+            organelle_send,
+            quit::set_unsaved,
+            quit::quit
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

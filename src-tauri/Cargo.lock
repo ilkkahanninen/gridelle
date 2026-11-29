@@ -1507,6 +1507,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "cpal",
+ "objc2",
  "reqwest",
  "rtrb",
  "serde",

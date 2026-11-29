@@ -108,5 +108,15 @@ export const wavetableInfo = (source: Exclude<SampleSource, { kind: "sound" }>):
 export const confirm = (text: string, okLabel: string) =>
   ask(text, { title: "Gridelle", kind: "warning", okLabel, cancelLabel: "Cancel" });
 
+/** Ask whether to save changes that are about to be lost. Escape is Cancel. */
+export async function askSave(text: string): Promise<"save" | "discard" | "cancel"> {
+  const answer = await message(text, {
+    title: "Gridelle",
+    kind: "warning",
+    buttons: { yes: "Save", no: "Don’t Save", cancel: "Cancel" },
+  });
+  return answer === "Save" ? "save" : answer === "Don’t Save" ? "discard" : "cancel";
+}
+
 export const showError = (text: string) => message(text, { title: "Gridelle", kind: "error" });
 export const showInfo = (text: string) => message(text, { title: "Gridelle", kind: "info" });
