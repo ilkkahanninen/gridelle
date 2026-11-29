@@ -1,5 +1,5 @@
 import type { ModuleId, PatchDocument } from "../model/types";
-import { KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
+import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
 import { objectClasses } from "../pd/inspect";
 import { isPdObject } from "../pd/vanilla049";
 import { CPU_OVER, estimateFromAnalysis } from "../cost";
@@ -116,6 +116,7 @@ export function compile(doc: PatchDocument, library: AbstractionLibrary): Compil
       ...(analysis.groups.some((g) => analysis.wires.some((w) => w.from === g.group.id)) ? [PLACE_ABSTRACTION] : []),
       ...(usesKnobs(analysis) ? [KNOB_ABSTRACTION] : []),
       ...(analysis.keyboard ? [KEYBOARD_ABSTRACTION] : []),
+      ...(analysis.aux ? [AUX_BUTTON_ABSTRACTION] : []),
       ...analysis.samples.flatMap(({ table, wave }) => [
         ...(table ? [table.kind === "file" ? SAMPLE_FILE_ABSTRACTION : SAMPLE_TAPE_ABSTRACTION] : []),
         ...(wave && wave !== "silent" ? [WAVE_FILE_ABSTRACTION] : []),

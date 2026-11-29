@@ -1,6 +1,6 @@
 import { MAIN, VOICE, type ContainerKey } from "../model/area";
 import { NOTE_PRIORITIES, sampleLetter, type ModuleId, type PatchDocument } from "../model/types";
-import { KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
+import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
 import { pdNumber, PdPatch, type Box, type Position } from "../pd/patch";
 import {
   argumentValues,
@@ -340,6 +340,9 @@ export function emitMain(doc: PatchDocument, analysis: Analysis): string {
     contents.voiceSource = patch.obj(KEYBOARD_ABSTRACTION, { x: MARGIN.x + CELL.x, y: column(6).y });
     wire.precords();
   }
+
+  // The Aux button, for the Aux modules: they listen to what it sends. Argument 1: the LED shows Latched.
+  if (analysis.aux) patch.obj(`${AUX_BUTTON_ABSTRACTION} ${analysis.aux.led ? 1 : 0}`, { x: MARGIN.x + 3 * CELL.x, y: column(6).y });
 
   addConstants(patch, analysis, boxes, { x: MARGIN.x + 2 * CELL.x, y: column(5).y });
 

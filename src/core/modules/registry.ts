@@ -87,6 +87,9 @@ export const SYNC_MODES = ["Band-limited", "Plain"];
 export const SYNC_MODE_PARAM = "syncmode";
 /** The id of the oscillators' Sync input: a cable there makes the module run its `syncPd`. */
 export const SYNC_INPUT = "sync";
+/** The id of the Aux module's Latched output: a cable from it makes the LED show it. */
+export const AUX_LATCHED = "latched";
+
 /** Restarts the cycle wherever it rises through 0: from a gate, or from another oscillator. */
 const syncInput: PortDef = { id: SYNC_INPUT, label: "Sync", hint: "gate" };
 
@@ -341,6 +344,24 @@ const DEFS: ModuleDef[] = [
     ],
     params: [],
     pd: "ge-keys",
+  },
+  {
+    // The Aux button as gates: Held while it is down, Latched from one press to the next.
+    // Every Aux module reads the same button (`AUX_BUTTON_ABSTRACTION`), and with one in it a
+    // patch's Aux no longer steps the knob pages.
+    type: "aux",
+    name: "Aux",
+    category: "io",
+    width: 1,
+    height: 1,
+    inputs: [],
+    outputs: [
+      { id: "held", label: "Held", hint: "gate" },
+      { id: AUX_LATCHED, label: "Latched", hint: "gate" },
+    ],
+    params: [],
+    pd: "ge-aux",
+    aux: true,
   },
   {
     // A setting to put on an Organelle knob, given out as a signal: From + (To - From) x
@@ -1034,6 +1055,11 @@ export const VOICE_ABSTRACTION = "ge-voice";
  * what Keys gives there. Pitch, gate and velocity, as `ge-voice` gives them in a voice.
  */
 export const KEYBOARD_ABSTRACTION = "ge-keyboard";
+/**
+ * The Aux button for every Aux module, once in `main.pd`: it sends Held and Latched to them,
+ * and with argument 1 lights the LED while Latched is on.
+ */
+export const AUX_BUTTON_ABSTRACTION = "ge-aux-button";
 /** The mono note allocator: one note at a time from the held keys, by priority, legato or not. */
 export const MONO_ABSTRACTION = "ge-mono";
 /** A unison group's copy's place among the copies, from its number and their count: what the group's shelf gives. */

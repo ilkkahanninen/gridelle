@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { basicSynth, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
+import { auxOctave, basicSynth, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
 import * as ops from "../model/ops";
 import { DEFAULT_VOICING, DOCUMENT_VERSION, type PatchDocument, type Voicing } from "../model/types";
 import { objectBoxes, objectClasses } from "../pd/inspect";
@@ -712,6 +712,38 @@ describe("knob pages", () => {
     expect(unused.files["main.pd"]).not.toContain("ge-page");
     expect(unused.files["ge-knob.pd"]).toBeUndefined();
     expect(unused.knobSlots).toEqual([]);
+  });
+
+  it("gives Aux to an Aux module: Aux steps no pages, and the LED shows Latched", () => {
+    const result = compile(auxOctave, abstractionLibrary);
+    expect(result.ok).toBe(true);
+    const main = result.files["main.pd"];
+    expect(main).toContain("ge-aux-button 1;");
+    expect(Object.keys(result.files)).toEqual(expect.arrayContaining(["ge-aux.pd", "ge-aux-button.pd"]));
+    // Aux is the module's: main.pd does not listen to it, and the page leaves the LED alone.
+    expect(main).not.toContain("r aux");
+    expect(main).toContain("\\; screenLine5 Tone 1/1 \\; screenLine2 -");
+    expect(main).not.toContain("led");
+
+    // A second page in use is not on the Organelle, and the patch says so.
+    const two = ops.assignKnob(auxOctave, { page: 1, knob: 0 }, { module: "ge5", param: "attack" });
+    const paged = compile(two, abstractionLibrary);
+    expect(paged.diagnostics.map((d) => d.code)).toContain("aux-pages");
+    expect(paged.diagnostics.find((d) => d.code === "aux-pages")!.message).toContain("“Tone”");
+    expect(paged.files["main.pd"]).not.toContain("2/2");
+    expect(paged.knobSlots).toHaveLength(1);
+
+    // With only Held in use, the LED says the page as before.
+    const held = { ...auxOctave, cables: auxOctave.cables.map((c) => (c.from.port === "latched" ? { ...c, from: { ...c.from, port: "held" } } : c)) };
+    const heldMain = compile(held, abstractionLibrary).files["main.pd"];
+    expect(heldMain).toContain("ge-aux-button 0;");
+    expect(heldMain).toContain("\\; screenLine5 Tone 1/1 \\; led 3");
+
+    // Without an Aux module, nothing of this.
+    const plain = compile(basicSynth, abstractionLibrary);
+    expect(plain.files["ge-aux-button.pd"]).toBeUndefined();
+    expect(plain.files["main.pd"]).toContain("r aux");
+    expect(plain.diagnostics.map((d) => d.code)).not.toContain("aux-pages");
   });
 
   it("runs an oscillator's synced abstraction while its Sync input has a cable, and only then", () => {

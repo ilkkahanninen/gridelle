@@ -74,6 +74,7 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-math-add" | "ge-math-multiply" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
         "ge-math-abs" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
         "ge-math-constant" => &[],
+        "ge-aux" => &[],
         "ge-control-knob" => &[Setting],
         "ge-math-scale" | "ge-math-smooth" => &[Main, Setting, Setting],
         "ge-math-crossfade" => &[Main, Mod, Setting],
@@ -455,6 +456,33 @@ fn hard_sync(pd: &mut Pd, dir: &Path) {
             assert!(clean < dirty - 15.0, "{name}: the alias at {alias:.0} Hz is at least 15 dB below plain sync's ({clean:.1} / {dirty:.1})");
         }
     }
+}
+
+/// The Aux module's gates follow the button through `ge-aux-button`, as `main.pd` has it
+/// (without the LED, which nothing receives here): Held while it is down, Latched from one
+/// press to the next, each exactly 0 or 1 from the block after the message.
+fn aux_gates(pd: &mut Pd, dir: &Path) {
+    with_patch(pd, dir, &["ge-aux-button 0", "ge-aux t1", "dac~ 1 2"], &[[1, 0, 2, 0], [1, 1, 2, 1]], |pd| {
+        let gates = |pd: &mut Pd| {
+            let (held, latched) = render(pd, 0.01);
+            let level = |gate: &[f32]| {
+                assert!(gate.iter().all(|v| *v == gate[0]), "a gate holds still between presses");
+                gate[0]
+            };
+            (level(&held), level(&latched))
+        };
+        assert_eq!(gates(pd), (0.0, 0.0), "both off at first");
+        for (aux, expected, what) in [
+            (1.0, (1.0, 1.0), "a press: Held and Latched on"),
+            (0.0, (0.0, 1.0), "let go: Held off, Latched stays on"),
+            (1.0, (1.0, 0.0), "the next press: Latched off"),
+            (0.0, (0.0, 0.0), "let go again: both off"),
+        ] {
+            pd.send_float("aux", aux);
+            assert_eq!(gates(pd), expected, "{what}");
+        }
+        println!("ge-aux: Held while Aux is down, Latched from one press to the next");
+    });
 }
 
 fn noise(pd: &mut Pd, dir: &Path) {
@@ -2752,6 +2780,7 @@ fn modules_do_what_they_are_designed_to() {
     pulse_width(&mut pd, &dir);
     saw_aliasing(&mut pd, &dir);
     hard_sync(&mut pd, &dir);
+    aux_gates(&mut pd, &dir);
     noise(&mut pd, &dir);
     filters(&mut pd, &dir);
     clips_and_folder(&mut pd, &dir);

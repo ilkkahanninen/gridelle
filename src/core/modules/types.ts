@@ -161,6 +161,12 @@ export interface ModuleDef {
    */
   tap?: boolean;
   /**
+   * The module reads the Organelle's Aux button (through `ge-aux-button` in `main.pd`). A patch
+   * with one gives Aux to it: Aux no longer steps the knob pages, so only the first in use is
+   * on the Organelle.
+   */
+  aux?: boolean;
+  /**
    * `rows`: the tile lists its inputs as rows, two to a grid cell under a half-cell
    * header with the name, each with its port on the left edge and, where the input has
    * a `param`, that parameter's knob beside it. `height` must be `ceil((rows + 1) / 2)`.

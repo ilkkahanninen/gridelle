@@ -343,6 +343,9 @@ fn golden_patches_play_in_pd() {
         if name == "basic-synth" {
             knob_pages_behave(&mut pd, &events);
         }
+        if name == "aux-octave" {
+            aux_switches_octaves(&mut pd, &events);
+        }
 
         pd.close(main);
         pd.close(host);
@@ -376,6 +379,45 @@ fn host_output(pd: &mut Pd, events: &Receiver<PdEvent>) -> Vec<String> {
     }
     assert!(prints.is_empty(), "Pd console should be empty, got {prints:?}");
     lines
+}
+
+/// The aux-octave fixture: an Aux module's Latched is the Octave input of a Transpose before
+/// the saw. A press of Aux plays an octave up and lights the LED green; the next goes back
+/// down and puts it out; letting go changes nothing. The saw plays an octave below the note,
+/// and has no energy at its own pitch's octave below: so the low note is heard there or not.
+fn aux_switches_octaves(pd: &mut Pd, events: &Receiver<PdEvent>) {
+    let hz = |note: f32| 440.0 * 2f32.powf((note - 12.0 - 69.0) / 12.0);
+    let heard = |pd: &mut Pd| -> Vec<f32> { render(pd, 0.3).chunks(2).map(|frame| frame[0]).collect() };
+    // What loading sent (the LED put out) and what the chord before left.
+    let loaded = host_output(pd, events);
+    assert!(loaded.contains(&"led: 0".to_string()), "the LED is out at load: {loaded:?}");
+    pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(100.0)]);
+    let low = heard(pd);
+    assert!(level_at(&low, hz(60.0)) > 0.05, "note 60 as played, {}", level_at(&low, hz(60.0)));
+
+    pd.send_float("aux", 1.0);
+    let lit = host_output(pd, events);
+    assert!(lit.contains(&"led: 3".to_string()), "a press lights the LED green: {lit:?}");
+    pd.send_float("aux", 0.0);
+    let high = heard(pd);
+    assert!(level_at(&high, hz(72.0)) > 0.05, "an octave up, {}", level_at(&high, hz(72.0)));
+    assert!(level_at(&high, hz(60.0)) < 0.01, "and not as played, {}", level_at(&high, hz(60.0)));
+
+    pd.send_float("aux", 1.0);
+    let out = host_output(pd, events);
+    assert!(out.contains(&"led: 0".to_string()), "the next press puts it out: {out:?}");
+    pd.send_float("aux", 0.0);
+    let back = heard(pd);
+    assert!(level_at(&back, hz(60.0)) > 0.05, "back down, {}", level_at(&back, hz(60.0)));
+    pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(0.0)]);
+    render(pd, 0.5);
+    println!(
+        "aux-octave: note 60 at {:.3}; after a press an octave up at {:.3}, as played {:.4}; after another back at {:.3}; the LED green and out",
+        level_at(&low, hz(60.0)),
+        level_at(&high, hz(72.0)),
+        level_at(&high, hz(60.0)),
+        level_at(&back, hz(60.0))
+    );
 }
 
 /// The basic-synth fixture has two knob pages: "Filter" (cutoff, res, mod, tune) and

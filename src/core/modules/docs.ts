@@ -8,6 +8,7 @@ export const MODULE_DOCS: Record<string, string> = {
   "audio-in": "The Organelle's audio input, left and right.",
   keys: "The note being played, as signals.",
   knob: "A setting for an Organelle knob, as a signal from From to To.",
+  aux: "Aux as two gates: while it is held, and from one press to the next.",
   scope: "Draws the signal patched into it.",
 
   "osc-wavetable": "Plays the cycles of a wavetable, fading between them by Position.",

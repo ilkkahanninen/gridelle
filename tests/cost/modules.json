@@ -26,6 +26,12 @@
     "args": ""
   },
   {
+    "type": "aux",
+    "pd": "ge-aux",
+    "inlets": [],
+    "args": ""
+  },
+  {
     "type": "knob",
     "pd": "ge-control-knob",
     "inlets": [

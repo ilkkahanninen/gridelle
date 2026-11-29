@@ -133,6 +133,20 @@
   border-color: #5c6066;
 }
 
+/* Lit by the LED (--led), as the Organelle's Aux button is. */
+.key-aux.key-lit {
+  background: radial-gradient(circle at 35% 30%, #fff, var(--led) 70%);
+  border-color: var(--led);
+  box-shadow: 0 0 8px var(--led);
+}
+
+/* Beside the keys' button while the keys are hidden. */
+.organelle-aux {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
 .key-down {
   filter: brightness(0.72);
   transform: translateY(1px);

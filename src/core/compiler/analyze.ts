@@ -34,7 +34,7 @@ import {
 } from "../model/area";
 import { defaultPageName, moduleName } from "../model/ops";
 import { wavetableBank } from "../wavetables/banks";
-import { getModuleDef, SCOPE_SLOTS, SYNC_INPUT } from "../modules/registry";
+import { AUX_LATCHED, getModuleDef, SCOPE_SLOTS, SYNC_INPUT } from "../modules/registry";
 import type { ModuleDef, ParamDef, Scope, VoiceSignal } from "../modules/types";
 
 export interface Diagnostic {
@@ -62,6 +62,7 @@ export interface Diagnostic {
     | "no-recorder"
     | "bad-group"
     | "cpu-load"
+    | "aux-pages"
     | "missing-abstraction";
   message: string;
   module?: ModuleId;
@@ -189,6 +190,12 @@ export interface Analysis {
   groups: ResolvedGroup[];
   /** Whether something outside the voices follows the keyboard, which `main.pd` then has. */
   keyboard: boolean;
+  /**
+   * The Aux button, when an Aux module reads it (`ModuleDef.aux`): `main.pd` then has
+   * `ge-aux-button`, and Aux does not step the knob pages. `led` when a cable leaves an Aux
+   * module's Latched output, which the LED then shows instead of the page.
+   */
+  aux: { led: boolean } | null;
 }
 
 /** The container a container is in, from the groups of an analysis: `null` for the patch. */
@@ -648,7 +655,21 @@ export function analyze(doc: PatchDocument): Analysis {
     }),
   }));
   // A page with no knob in use is not exported: the Organelle steps through those that have one.
-  const pages = resolved.filter((page) => page.knobs.some(Boolean));
+  let pages = resolved.filter((page) => page.knobs.some(Boolean));
+
+  // An Aux module takes the Aux button, which then no longer steps the pages: only the first
+  // in use is on the Organelle.
+  const auxIds = new Set([...byId.values()].filter((m) => m.def.aux).map((m) => m.instance.id));
+  const aux = auxIds.size > 0 ? { led: doc.cables.some((c) => auxIds.has(c.from.module) && c.from.port === AUX_LATCHED) } : null;
+  if (aux && pages.length > 1) {
+    const lost = pages.slice(1).map((page) => `“${page.name}”`);
+    diagnostics.push({
+      severity: "warning",
+      code: "aux-pages",
+      message: `Aux is the Aux module's, so only the first knob page in use (“${pages[0].name}”) is on the Organelle: ${lost.join(", ")} cannot be reached.`,
+    });
+    pages = pages.slice(0, 1);
+  }
 
   return {
     diagnostics,
@@ -667,5 +688,6 @@ export function analyze(doc: PatchDocument): Analysis {
     copies: notesAtOnce(doc),
     groups,
     keyboard,
+    aux,
   };
 }

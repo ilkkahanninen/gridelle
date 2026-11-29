@@ -754,6 +754,33 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * Aux as a switch: an Aux module before the voices, whose Latched is the Octave input of a
+ * Transpose before every voice's Saw. One press of Aux plays everything an octave up, the
+ * next back down, and the LED shows which.
+ */
+export const auxOctave: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Aux Octave",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "aux", x: 0, y: 1, params: {} },
+    { id: "ge2", type: "pitch-transpose", x: 3, y: 1, params: { octave: 1 } },
+    { id: "ge3", type: "osc-saw", x: 5, y: 1, params: {} },
+    { id: "ge4", type: "amp", x: 7, y: 1, params: {} },
+    { id: "ge5", type: "env-adsr", x: 5, y: 4, params: { attack: 2, decay: 200, sustain: 0.7, release: 100 } },
+    { id: "ge6", type: "audio-out", x: 9, y: 1, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "latched" }, to: { module: "ge2", port: "octave" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "pitch" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+  ],
+  pages: [{ name: "Tone", knobs: [{ module: "ge3", param: "tune" }, null, null, null] }],
+}, ["ge1", "ge6"]);
+
+/**
  * Hard sync, as it is usually heard: a Saw restarted by another at the note's pitch, its Tune
  * swept down by the envelope that opens the Amp, from 19 semitones up towards half that.
  */
@@ -926,6 +953,7 @@ export const fixtures = {
   "shared-lfo": sharedLfo,
   "macro-knob": macroKnob,
   "hard-sync": hardSync,
+  "aux-octave": auxOctave,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,

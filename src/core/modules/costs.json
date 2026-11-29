@@ -6,6 +6,7 @@
     "attenuator": 0.03,
     "audio-in": 0.02,
     "audio-out": 0.08,
+    "aux": 0.01,
     "clock": 0.61,
     "compressor": 2.44,
     "env-ad": 0.29,

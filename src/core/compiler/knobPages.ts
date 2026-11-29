@@ -133,7 +133,8 @@ function rounding(param: ParamDef): string[] {
 /**
  * Add the knob-page section to `main.pd`:
  *
- * - Aux steps through the pages; the current page number goes to `ge-page`.
+ * - Aux steps through the pages; the current page number goes to `ge-page`. In a patch with
+ *   an Aux module there is only one page (`analyze`), and Aux is the module's.
  * - Each assigned knob is a `ge-knob` (soft takeover), scaled to its parameter's
  *   range, sent to the parameter, and shown as `Label value unit` on its screen line.
  * - Entering a page shows its name on line 5, sets the LED and blanks unused lines.
@@ -174,8 +175,10 @@ export function emitKnobPages(patch: PdPatch, analysis: Analysis, origin: Positi
     const counter = `${p + 1}/${pages.length}`;
     const name = screenText(page.name).slice(0, SCREEN_COLUMNS - counter.length - 1) || "Page";
     const blanks = page.knobs.flatMap((binding, k) => (binding ? [] : [`; screenLine${k + 1} -`]));
+    // The LED says the page, unless it shows an Aux module's Latched (`ge-aux-button`).
+    const led = analysis.aux?.led ? [] : [`; led ${PAGE_LEDS[p % PAGE_LEDS.length]}`];
     const header = patch.msg(
-      [`; screenLine5 ${name} ${counter}`, `; led ${PAGE_LEDS[p % PAGE_LEDS.length]}`, ...blanks].join(" "),
+      [`; screenLine5 ${name} ${counter}`, ...led, ...blanks].join(" "),
       { x: origin.x + p * COLUMN, y: pageY + 62 },
     );
     patch.connect(select, p, header, 0);

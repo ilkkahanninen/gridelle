@@ -92,6 +92,9 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 const TYPING_KEYS = "awsedftgyhujkolp;";
 const AUX_TYPING_KEY = "z";
 
+/** The Organelle's LED colours, as `led 1` to `led 7` name them (0 is off). It lights the Aux button. */
+const LED_COLOURS = ["", "#ff4b4b", "#ffd84a", "#4dff7c", "#4ae8ff", "#4f7bff", "#ff52f0", "#ffffff"];
+
 interface Props {
   /** Bumped when a patch has loaded: the knob positions are sent, as the device does. */
   revision: number;
@@ -100,15 +103,16 @@ interface Props {
 /**
  * On-screen stand-in for the Organelle's panel. It sends exactly what the device's
  * host patch sends (`notes`, `knob1`–`knob4`, `aux`) and shows the screen lines the patch
- * sends back (`screenLine1`–`screenLine5`). Above the lines the screen has the device's
- * input and output meters, which the preview measures as the device's host patch does.
- * The keys are hidden until the button beside the knobs shows them; the computer's keys
- * play either way.
+ * sends back (`screenLine1`–`screenLine5`), and the LED (`led`) on its Aux button. Above the
+ * lines the screen has the device's input and output meters, which the preview measures as
+ * the device's host patch does. The keys are hidden until the button beside the knobs shows
+ * them, Aux beside it meanwhile; the computer's keys play either way.
  */
 export function VirtualOrganelle({ revision }: Props) {
   const [knobs, setKnobs] = useState([0.5, 0.5, 0.5, 0.5]);
   const [volume, setVolume] = useState(0.8);
   const lines = usePreview((s) => s.screen);
+  const led = usePreview((s) => s.led);
   const [keysShown, setKeysShown] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<number>>(new Set());
   const [aux, setAux] = useState(false);
@@ -179,6 +183,16 @@ export function VirtualOrganelle({ revision }: Props) {
     onPointerUp: () => press(false),
     onPointerCancel: () => press(false),
   });
+  // Aux is lit by the LED, as on the Organelle. With the keys hidden it sits beside their button.
+  const auxButton = (
+    <button
+      className={`key key-aux${aux ? " key-down" : ""}${led ? " key-lit" : ""}${keysShown ? "" : " organelle-aux"}`}
+      style={led ? ({ "--led": LED_COLOURS[led] } as React.CSSProperties) : undefined}
+      aria-label="Aux"
+      title="Aux (Z)"
+      {...pointerHandlers(pressAux)}
+    />
+  );
 
   return (
     <section className="organelle" aria-label="Virtual Organelle">
@@ -197,6 +211,7 @@ export function VirtualOrganelle({ revision }: Props) {
           ))}
           <Knob value={volume} onChange={setVolume} defaultValue={0.8} label="Volume" />
         </div>
+        {!keysShown && auxButton}
         <button
           type="button"
           className={`organelle-keys-toggle${keysShown ? " organelle-keys-toggle-on" : ""}`}
@@ -214,12 +229,7 @@ export function VirtualOrganelle({ revision }: Props) {
       </div>
 
       <div className="organelle-keys" hidden={!keysShown}>
-        <button
-          className={`key key-aux${aux ? " key-down" : ""}`}
-          aria-label="Aux"
-          title="Aux (Z)"
-          {...pointerHandlers(pressAux)}
-        />
+        {keysShown && auxButton}
         <div className="key-rows">
           <div className="key-row key-row-black">
             {keys

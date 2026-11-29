@@ -1,0 +1,12 @@
+#N canvas 0 0 460 260 12;
+#X obj 30 20 r ge-aux-held;
+#X obj 30 60 sig~;
+#X obj 30 120 outlet~;
+#X obj 200 20 r ge-aux-latched;
+#X obj 200 60 sig~;
+#X obj 200 120 outlet~;
+#X text 30 170 Outlets: Held - Latched \, from ge-aux-button in main.pd \, which has the Aux button for every Aux module. The host sends Aux between blocks \, where sig~ changes on the same sample as vline~ would \, for less.;
+#X connect 0 0 1 0;
+#X connect 1 0 2 0;
+#X connect 3 0 4 0;
+#X connect 4 0 5 0;

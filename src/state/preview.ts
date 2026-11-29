@@ -20,6 +20,11 @@ interface PreviewState {
   diagnostics: Diagnostic[];
   /** What the patch has written to the Organelle's screen (`screenLine1`–`screenLine5`), one entry per line. */
   screen: string[];
+  /**
+   * The colour the patch last gave the Organelle's LED (`led`), which lights its Aux button:
+   * 0 off, then red, yellow, green, cyan, blue, magenta and white (1–7).
+   */
+  led: number;
   /** Bumped every time a patch finishes loading into the engine. */
   revision: number;
   /** What Pd printed since the patch was first loaded, most recent last; the Problems pane shows it. */
@@ -43,6 +48,7 @@ export const usePreview = create<PreviewState>(() => ({
   engine: { kind: "starting" },
   diagnostics: [],
   screen: blankScreen(),
+  led: 0,
   revision: 0,
   console: [],
   loadError: null,
@@ -105,7 +111,7 @@ export function startPreviewSync(): () => void {
       usePreview.setState({ diagnostics: result.diagnostics });
       if (result.ok && usePreview.getState().engine.kind === "ready") {
         // A patch writes to the screen while it loads, so blank it before the load starts.
-        usePreview.setState({ screen: blankScreen() });
+        usePreview.setState({ screen: blankScreen(), led: 0 });
         started = true;
         const inputProblem = await engine.load(result.files, result.entry, result.samples);
         if (stopped) return;
@@ -159,6 +165,10 @@ export function startPreviewSync(): () => void {
     if (line) {
       const text = event.atoms.map(atomText).join(" ").slice(0, SCREEN_COLUMNS);
       usePreview.setState((s) => ({ screen: s.screen.map((old, i) => (i === Number(line[1]) - 1 ? text : old)) }));
+    }
+    if (event.recv === "led") {
+      const value = event.atoms[0];
+      if (typeof value === "number") usePreview.setState({ led: Math.min(7, Math.max(0, Math.round(value))) });
     }
   };
   const events = engine.onEvent(onEvent);
