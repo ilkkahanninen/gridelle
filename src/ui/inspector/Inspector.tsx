@@ -16,7 +16,7 @@ import {
   type Voicing,
 } from "../../core/model/types";
 import { MODULE_DOCS } from "../../core/modules/docs";
-import { getModuleDef } from "../../core/modules/registry";
+import { getModuleDef, SYNC_INPUT, SYNC_MODE_PARAM } from "../../core/modules/registry";
 import { wavetableGroups } from "../../core/wavetables/banks";
 import { visibleDef } from "../../core/modules/shape";
 import type { ModuleDef, ParamDef } from "../../core/modules/types";
@@ -122,7 +122,9 @@ function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleD
   const cables = useEditor((s) => s.doc.cables);
   const inVoices = useEditor((s) => placement(s.doc, module) === "inside");
   const precordPorts = def.inputs.filter((p) => p.precord);
-  const choices = def.params.filter((param) => param.options);
+  // The sync choice does something only while a cable restarts the oscillator.
+  const synced = cables.some((c) => c.to.module === module.id && c.to.port === SYNC_INPUT);
+  const choices = def.params.filter((param) => param.options && (param.id !== SYNC_MODE_PARAM || synced));
   const entries = def.params.filter((param) => param.entry);
   return (
     <>

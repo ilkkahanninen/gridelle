@@ -191,6 +191,21 @@ fn amplitude_at(signal: &[f32], hz: f32) -> f32 {
     (2.0 * (re * re + im * im).sqrt() / signal.len() as f64) as f32
 }
 
+/// `amplitude_at` through a Hann window, for a component next to much louder ones: unwindowed,
+/// a harmonic leaks about -48 dB of itself 80 Hz away.
+fn windowed_amplitude_at(signal: &[f32], hz: f32) -> f32 {
+    let n = signal.len() as f64;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (i, sample) in signal.iter().enumerate() {
+        let window = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n).cos();
+        let phase = 2.0 * std::f64::consts::PI * hz as f64 * i as f64 / SAMPLE_RATE as f64;
+        re += *sample as f64 * window * phase.cos();
+        im += *sample as f64 * window * phase.sin();
+    }
+    // The window halves a sine's sum.
+    (4.0 * (re * re + im * im).sqrt() / n) as f32
+}
+
 fn note_hz(note: f32) -> f32 {
     440.0 * 2f32.powf((note - 69.0) / 12.0)
 }
@@ -356,6 +371,90 @@ fn saw_aliasing(pd: &mut Pd, dir: &Path) {
             assert!(db(clean) < db(dirty) - 12.0, "aliasing at {alias:.0} Hz is at least 12 dB below a plain saw's");
         }
     });
+}
+
+/// `[phasor~ <master>] → [-~ 0.5]` into an oscillator's Sync, which rises through 0 halfway
+/// through each of the master's cycles, and the oscillator at note 96 (1046.5 Hz, 2.37 times a
+/// 441 Hz master) into the left channel, the master into the right. Every setting input is
+/// fed 1. The Pulse's Width is 70 %, so that the restarts, 0.37 of a cycle in, come while it is up.
+fn with_synced<T>(pd: &mut Pd, dir: &Path, name: &str, master: f32, measure: impl FnOnce(&mut Pd) -> T) -> T {
+    // The inlets after Pitch: the setting inputs, then Mod (and the Pulse's PWM), then Sync.
+    let (settings, sync) = if name == "ge-osc-pulse-sync" { (vec![1, 2, 3], 6) } else { (vec![1, 2], 4) };
+    let boxes = [format!("phasor~ {master}"), "-~ 0.5".into(), "sig~ 96".into(), "sig~ 1".into(), format!("{name} t1"), "dac~ 1 2".into()];
+    let boxes: Vec<&str> = boxes.iter().map(String::as_str).collect();
+    let mut connections = vec![[0, 0, 1, 0], [2, 0, 4, 0], [1, 0, 4, sync], [4, 0, 5, 0], [1, 0, 5, 1]];
+    connections.extend(settings.iter().map(|&inlet| [3, 0, 4, inlet]));
+    with_patch(pd, dir, &boxes, &connections, |pd| {
+        set(pd, &[("tune", 0.0), ("fine", 0.0), ("depth", 0.0), ("mode", LINEAR_FM), ("width", 70.0)]);
+        measure(pd)
+    })
+}
+
+const BAND_LIMITED: f32 = 0.0;
+const PLAIN: f32 = 1.0;
+
+/// A synced oscillator restarts its cycle where Sync rises through 0, to a fraction of a
+/// sample; Band-limited is Plain two samples later but for the samples either side of a
+/// restart, and aliases far less.
+fn hard_sync(pd: &mut Pd, dir: &Path) {
+    let slave = note_hz(96.0 - OCTAVE);
+    let step = slave / SAMPLE_RATE;
+    for name in ["ge-osc-saw-sync", "ge-osc-pulse-sync", "ge-osc-tri-sync", "ge-osc-sine-sync"] {
+        // A 441 Hz master is 100 samples a cycle, so the synced wave repeats every 100 samples.
+        let (plain, master, smooth, later) = with_synced(pd, dir, name, 441.0, |pd| {
+            set(pd, &[("syncmode", PLAIN)]);
+            let (plain, master) = settled(pd, 0.5);
+            set(pd, &[("syncmode", BAND_LIMITED)]);
+            let (smooth, later) = settled(pd, 0.5);
+            (plain, master, smooth, later)
+        });
+        let worst = |wave: &[f32]| wave.windows(101).fold(0.0f32, |m, w| m.max((w[0] - w[100]).abs()));
+        assert!(worst(&plain) < 0.002 && worst(&smooth) < 0.002, "{name} repeats with the master: {} / {}", worst(&plain), worst(&smooth));
+        // Where the master rises through 0, the saw starts again from -1, as far up as the
+        // part of a sample since the crossing takes it.
+        let crossings = |master: &[f32]| (1..master.len()).filter(|&n| master[n - 1] <= 0.0 && master[n] > 0.0).collect::<Vec<usize>>();
+        let restarts = crossings(&master);
+        assert!(restarts.len() > 200, "{name}: the master crosses");
+        if name == "ge-osc-saw-sync" {
+            for &n in &restarts {
+                let after = 1.0 - master[n - 1] / (master[n - 1] - master[n]);
+                close(plain[n], 2.0 * after * step - 1.0, 0.001, &format!("{name} restarts at the crossing before sample {n}"));
+            }
+        }
+        // Band-limited is Plain two samples later, but for the two samples round each restart.
+        // The two were played at different times: line them up by the master's first crossing.
+        let (first, later_first) = (restarts[0], crossings(&later)[0]);
+        let span = (plain.len() - first).min(smooth.len() - later_first) - 2;
+        // (Away from the restarts the two differ by the noise of the master's phase, as its periods do.)
+        let differing = (2..span).filter(|&k| (smooth[later_first + k] - plain[first + k - 2]).abs() > 0.005).count();
+        assert!(differing <= 2 * restarts.len(), "{name}: {differing} samples differ around {} restarts", restarts.len());
+        assert!(differing >= restarts.len() / 2, "{name}: band-limited changes the restarts ({differing})");
+
+        // A 310 Hz master is no whole number of samples, so the restarts fall all over the
+        // samples. Harmonics past half the sample rate fold back between the master's: those
+        // that land low, where they are heard most, are measured. Band-limited, the Saw and the
+        // Pulse are about -100 dB there, the Sine -77 (its curve is taken for straight round a
+        // restart) and the Triangle -70 (nothing smooths its corners), Plain about -50.
+        let (plain, smooth) = with_synced(pd, dir, name, 310.0, |pd| {
+            set(pd, &[("syncmode", PLAIN)]);
+            let plain = settled(pd, 1.0).0;
+            set(pd, &[("syncmode", BAND_LIMITED)]);
+            (plain, settled(pd, 1.0).0)
+        });
+        close(amplitude_at(&smooth, 310.0), amplitude_at(&plain, 310.0), 0.02, &format!("{name} keeps the master's fundamental"));
+        let aliases: Vec<(f32, f32, f32)> = [138.0, 139.0, 140.0, 141.0]
+            .iter()
+            .map(|harmonic| {
+                let alias = SAMPLE_RATE - harmonic * 310.0;
+                (alias, db(windowed_amplitude_at(&smooth, alias)), db(windowed_amplitude_at(&plain, alias)))
+            })
+            .collect();
+        let report: Vec<String> = aliases.iter().map(|(alias, clean, dirty)| format!("{alias:.0} Hz {clean:.1} / {dirty:.1} dB")).collect();
+        println!("{name}: aliases band-limited / plain: {}", report.join(", "));
+        for (alias, clean, dirty) in aliases {
+            assert!(clean < dirty - 15.0, "{name}: the alias at {alias:.0} Hz is at least 15 dB below plain sync's ({clean:.1} / {dirty:.1})");
+        }
+    }
 }
 
 fn noise(pd: &mut Pd, dir: &Path) {
@@ -2652,6 +2751,7 @@ fn modules_do_what_they_are_designed_to() {
     linear_fm_spectrum(&mut pd, &dir);
     pulse_width(&mut pd, &dir);
     saw_aliasing(&mut pd, &dir);
+    hard_sync(&mut pd, &dir);
     noise(&mut pd, &dir);
     filters(&mut pd, &dir);
     clips_and_folder(&mut pd, &dir);

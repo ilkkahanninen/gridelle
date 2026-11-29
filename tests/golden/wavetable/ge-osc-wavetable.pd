@@ -68,7 +68,9 @@
 #X obj 30 840 +~;
 #X obj 30 870 *~;
 #X obj 30 900 outlet~;
-#X text 560 740 Inlets: pitch - tune - fine - position - position modulation - mod. Arguments: id - sample slot. The table has a record of 16414 points for each frame: ten levels of the cycle - fewer harmonics the higher the pitch - at the lengths and starts in the two messages. The level is the octave of the frequency above a quarter tone under A at 27.5 Hz. Two readers - one a frame on - are faded between by the part of the position after the point.;
+#X text 560 740 Inlets: pitch - tune - fine - position - position modulation - mod - sync. Arguments: id - sample slot. The table has a record of 16414 points for each frame: ten levels of the cycle - fewer harmonics the higher the pitch - at the lengths and starts in the two messages. The level is the octave of the frequency above a quarter tone under A at 27.5 Hz. Two readers - one a frame on - are faded between by the part of the position after the point. Sync and the sync choice do nothing here: with a cable in Sync ge-osc-wavetable-sync runs instead.;
+#X obj 450 20 inlet~;
+#X obj 920 70 r \$1-syncmode;
 #X connect 6 0 7 0;
 #X connect 7 0 8 0;
 #X connect 8 0 9 0;

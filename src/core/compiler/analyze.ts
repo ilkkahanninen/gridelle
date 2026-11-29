@@ -34,7 +34,7 @@ import {
 } from "../model/area";
 import { defaultPageName, moduleName } from "../model/ops";
 import { wavetableBank } from "../wavetables/banks";
-import { getModuleDef, SCOPE_SLOTS } from "../modules/registry";
+import { getModuleDef, SCOPE_SLOTS, SYNC_INPUT } from "../modules/registry";
 import type { ModuleDef, ParamDef, Scope, VoiceSignal } from "../modules/types";
 
 export interface Diagnostic {
@@ -74,6 +74,8 @@ export interface ResolvedModule {
   scope: Scope;
   /** The innermost container it is in: a unison group, the voice area or the patch. */
   container: ContainerKey;
+  /** The abstraction it runs: `def.pd`, or `def.syncPd` while its Sync input has a cable. */
+  pd: string;
 }
 
 /** A unison group, and the outputs whose cables cross its edge. */
@@ -281,7 +283,14 @@ export function analyze(doc: PatchDocument): Analysis {
     } else {
       const container = containerAt(resolvedDoc, tileArea(doc, instance)!);
       const inVoices = placement(doc, instance) === "inside";
-      byId.set(instance.id, { instance, def, scope: inVoices ? "voice" : "global", container: container ?? (inVoices ? VOICE : MAIN) });
+      const synced = def.syncPd && doc.cables.some((c) => c.to.module === instance.id && c.to.port === SYNC_INPUT);
+      byId.set(instance.id, {
+        instance,
+        def,
+        scope: inVoices ? "voice" : "global",
+        container: container ?? (inVoices ? VOICE : MAIN),
+        pd: synced ? def.syncPd! : def.pd,
+      });
       if (container === null) {
         const edge = placement(doc, instance) === "across" ? "the voice area: move it into the voices or out of them" : "a unison group: move it into the group or out of it";
         error("misplaced", `${moduleName(instance, def)} lies across the edge of ${edge}.`, instance.id);

@@ -101,7 +101,20 @@
       "main",
       1,
       1,
+      "mod",
       "mod"
+    ],
+    "args": ""
+  },
+  {
+    "type": "osc-sine:sync",
+    "pd": "ge-osc-sine-sync",
+    "inlets": [
+      "main",
+      1,
+      1,
+      "mod",
+      "main"
     ],
     "args": ""
   },
@@ -112,7 +125,20 @@
       "main",
       1,
       1,
+      "mod",
       "mod"
+    ],
+    "args": ""
+  },
+  {
+    "type": "osc-tri:sync",
+    "pd": "ge-osc-tri-sync",
+    "inlets": [
+      "main",
+      1,
+      1,
+      "mod",
+      "main"
     ],
     "args": ""
   },
@@ -123,7 +149,20 @@
       "main",
       1,
       1,
+      "mod",
       "mod"
+    ],
+    "args": ""
+  },
+  {
+    "type": "osc-saw:sync",
+    "pd": "ge-osc-saw-sync",
+    "inlets": [
+      "main",
+      1,
+      1,
+      "mod",
+      "main"
     ],
     "args": ""
   },
@@ -136,7 +175,22 @@
       1,
       1,
       "mod",
+      "mod",
       "mod"
+    ],
+    "args": ""
+  },
+  {
+    "type": "osc-pulse:sync",
+    "pd": "ge-osc-pulse-sync",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      "mod",
+      "mod",
+      "main"
     ],
     "args": ""
   },
@@ -149,7 +203,22 @@
       1,
       1,
       "main",
+      "mod",
       "mod"
+    ],
+    "args": "0"
+  },
+  {
+    "type": "osc-wavetable:sync",
+    "pd": "ge-osc-wavetable-sync",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      "main",
+      "mod",
+      "main"
     ],
     "args": "0"
   },

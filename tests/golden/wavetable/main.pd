@@ -10,7 +10,7 @@
 #X obj 810 30 ge-wave-file 0 ge-wave-a.wav;
 #X obj 810 65 ge-wave-file 1 ge-wave-b.wav;
 #X obj 550 30 loadbang;
-#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-position 0.1 \; ge1-depth 0.25 \; ge1-mode 0 \; ge2-tune -12 \; ge2-fine 0 \; ge2-position 0.5 \; ge2-depth 0.25 \; ge2-mode 0 \; ge3-level1 0.6 \; ge3-level2 0.4 \; ge3-level3 1 \; ge3-level4 1 \; ge3-level5 1 \; ge3-level6 1 \; ge3-level7 1 \; ge3-level8 1 \; ge4-level 1 \; ge5-attack 4 \; ge5-decay 600 \; ge5-sustain 0.3 \; ge5-release 250 \; ge6-rate 0.3 \; ge6-level 0.4 \; ge6-shape 0 \; ge7-level 0.25;
+#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-position 0.1 \; ge1-depth 0.25 \; ge1-mode 0 \; ge1-syncmode 0 \; ge2-tune -12 \; ge2-fine 0 \; ge2-position 0.5 \; ge2-depth 0.25 \; ge2-mode 0 \; ge2-syncmode 0 \; ge3-level1 0.6 \; ge3-level2 0.4 \; ge3-level3 1 \; ge3-level4 1 \; ge3-level5 1 \; ge3-level6 1 \; ge3-level7 1 \; ge3-level8 1 \; ge4-level 1 \; ge5-attack 4 \; ge5-decay 600 \; ge5-sustain 0.3 \; ge5-release 250 \; ge6-rate 0.3 \; ge6-level 0.4 \; ge6-shape 0 \; ge7-level 0.25;
 #X obj 30 400 loadbang;
 #X msg 30 428 0;
 #X obj 30 596 s ge-page;

@@ -24,7 +24,9 @@
 #X obj 30 370 -~;
 #X obj 30 405 *~;
 #X obj 30 445 outlet~;
-#X text 300 240 Inlets: pitch - tune - fine - mod. Tune and Fine are their knobs times their inputs.;
+#X text 300 240 Inlets: pitch - tune - fine - mod - sync. Tune and Fine are their knobs times their inputs. Sync and the sync choice do nothing here: with a cable in Sync ge-osc-saw-sync runs instead.;
+#X obj 310 20 inlet~;
+#X obj 920 70 r \$1-syncmode;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;

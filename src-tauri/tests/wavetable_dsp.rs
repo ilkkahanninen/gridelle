@@ -346,6 +346,77 @@ fn edges(pd: &mut Pd, dir: &Path) {
     });
 }
 
+/// Synced, the Wavetable restarts its cycle where Sync rises through 0, as the other
+/// oscillators do (`module_dsp.rs` measures them). A saw on it at 1046.5 Hz, synced to a
+/// master of `t-master` Hz (`[phasor~]` less a half, which rises through 0 halfway through
+/// each cycle): Band-limited and Plain, as the Sync choice says.
+///
+/// Band-limited smooths the jump to what the table holds at phase 0. A saw stored from its
+/// jump holds there the middle of that jump, smoothed over both sides: a restart plays the
+/// half after it, a corner that nothing smooths, so Band-limited does little better than
+/// Plain on it. A saw stored from the middle of its ramp gets what the other oscillators get.
+fn hard_sync(pd: &mut Pd, dir: &Path) {
+    // The same saw, from the middle of its ramp: every other harmonic upside down.
+    let shifted = Cycle::from_sines(&(1..=HARMONICS[0]).map(|h| if h % 2 == 0 { 1.0 } else { -1.0 } / h as f64).collect::<Vec<_>>());
+    let from_ramp = synced_aliases(pd, dir, shifted);
+    let from_jump = synced_aliases(pd, dir, saw());
+    let show = |aliases: &[(f32, f64, f64)]| aliases.iter().map(|(hz, clean, dirty)| format!("{hz:.0} Hz {clean:.1} / {dirty:.1} dB")).collect::<Vec<_>>().join(", ");
+    println!("ge-osc-wavetable-sync: aliases band-limited / plain, a saw from the middle of its ramp: {}", show(&from_ramp));
+    println!("ge-osc-wavetable-sync: the same, a saw from its jump: {}", show(&from_jump));
+    for (alias, clean, dirty) in from_ramp {
+        assert!(clean < dirty - 15.0, "from its ramp, the alias at {alias:.0} Hz is at least 15 dB below plain sync's ({clean:.1} / {dirty:.1})");
+    }
+    for (alias, clean, dirty) in from_jump {
+        assert!(clean < dirty + 1.0, "from its jump, the alias at {alias:.0} Hz is no worse than plain sync's ({clean:.1} / {dirty:.1})");
+    }
+}
+
+/// The aliases of a wavetable of the one frame `cycle`, synced, that land low: their level
+/// Band-limited and Plain, in dB. The synced wave repeats with its master, either way.
+fn synced_aliases(pd: &mut Pd, dir: &Path, cycle: Cycle) -> Vec<(f32, f64, f64)> {
+    let sound = Sound { rate: wavetable::FILE_RATE, samples: wavetable::table(&[cycle]) };
+    fs::write(dir.join("ge-wave-a.wav"), wav_bytes(&sound)).unwrap();
+    // Inlets: pitch, tune, fine, position, position modulation, modulation, sync.
+    let boxes = ["ge-wave-file 0 ge-wave-a.wav", "sig~ 96", "sig~ 1", "r t-master", "phasor~", "-~ 0.5", "ge-osc-wavetable-sync t1 0", "dac~ 1"];
+    let connections = [[1, 0, 6, 0], [2, 0, 6, 1], [2, 0, 6, 2], [2, 0, 6, 3], [3, 0, 4, 0], [4, 0, 5, 0], [5, 0, 6, 6], [6, 0, 7, 0]];
+    let mut text = String::from("#N canvas 0 0 600 400 12;\n");
+    for (i, object) in boxes.iter().enumerate() {
+        text += &format!("#X obj 30 {} {object};\n", 30 + i * 30);
+    }
+    for [source, outlet, target, inlet] in connections {
+        text += &format!("#X connect {source} {outlet} {target} {inlet};\n");
+    }
+    let file = dir.join("bench.pd");
+    fs::write(&file, text).unwrap();
+    let patch = pd.open(&file).expect("the test patch opens");
+    for (setting, value) in [("tune", 0.0), ("fine", 0.0), ("position", 0.0), ("depth", 0.0), ("mode", 0.0)] {
+        pd.send_float(&format!("t1-{setting}"), value);
+    }
+    let play = |pd: &mut Pd, master: f32, mode: f32| {
+        pd.send_float("t-master", master);
+        pd.send_float("t1-syncmode", mode);
+        settled(pd, 44_100)
+    };
+    // A 441 Hz master is 100 samples a cycle: the synced wave repeats with it.
+    for mode in [0.0, 1.0] {
+        let wave = play(pd, 441.0, mode);
+        let worst = wave.windows(101).fold(0.0f32, |m, w| m.max((w[0] - w[100]).abs()));
+        assert!(worst < 0.002, "the synced wavetable repeats with the master ({worst}, sync choice {mode})");
+    }
+    // A 310 Hz master is no whole number of samples. Harmonics past half the rate fold back
+    // between the master's: those that land low, where they are heard most.
+    let (smooth, plain) = (play(pd, 310.0, 0.0), play(pd, 310.0, 1.0));
+    pd.close(patch);
+    [138.0, 139.0, 140.0, 141.0]
+        .iter()
+        .map(|harmonic| {
+            let alias = SAMPLE_RATE - harmonic * 310.0;
+            let level = |wave: &[f32]| db((amplitude_at(wave, alias) as f64).powi(2));
+            (alias, level(&smooth), level(&plain))
+        })
+        .collect()
+}
+
 #[test]
 fn the_wavetable_oscillator_does_what_it_is_designed_to() {
     let events = Pd::init().expect("first init returns the event stream");
@@ -359,6 +430,7 @@ fn the_wavetable_oscillator_does_what_it_is_designed_to() {
     saw_across_the_keyboard(&mut pd, &dir);
     main_checks(&mut pd, &dir);
     edges(&mut pd, &dir);
+    hard_sync(&mut pd, &dir);
 
     drop(pd);
     let _ = fs::remove_dir_all(&dir);

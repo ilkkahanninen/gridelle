@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { basicSynth, fixtures, macroKnob, sharedFilter } from "../fixtures";
+import { basicSynth, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
 import * as ops from "../model/ops";
 import { DEFAULT_VOICING, DOCUMENT_VERSION, type PatchDocument, type Voicing } from "../model/types";
 import { objectBoxes, objectClasses } from "../pd/inspect";
@@ -712,6 +712,23 @@ describe("knob pages", () => {
     expect(unused.files["main.pd"]).not.toContain("ge-page");
     expect(unused.files["ge-knob.pd"]).toBeUndefined();
     expect(unused.knobSlots).toEqual([]);
+  });
+
+  it("runs an oscillator's synced abstraction while its Sync input has a cable, and only then", () => {
+    const synced = compile(hardSync, abstractionLibrary);
+    expect(synced.ok).toBe(true);
+    // The master is a plain Saw; the Saw it restarts runs the synced one, with its helpers.
+    expect(synced.files["voice.pd"]).toContain("ge-osc-saw ge1;");
+    expect(synced.files["voice.pd"]).toContain("ge-osc-saw-sync ge2;");
+    expect(Object.keys(synced.files)).toEqual(expect.arrayContaining(["ge-osc-saw.pd", "ge-osc-saw-sync.pd", "ge-sync-phase.pd", "ge-sync-blep.pd"]));
+    // The sync choice is a setting like any other, sent at load.
+    expect(synced.files["main.pd"]).toContain("ge2-syncmode 0");
+
+    const unsynced = { ...hardSync, cables: hardSync.cables.filter((c) => c.to.port !== "sync") };
+    const plain = compile(unsynced, abstractionLibrary);
+    expect(plain.files["voice.pd"]).toContain("ge-osc-saw ge2;");
+    for (const file of ["ge-osc-saw-sync.pd", "ge-sync-phase.pd", "ge-sync-blep.pd"]) expect(plain.files[file], file).toBeUndefined();
+    expect(structureKey(unsynced)).not.toBe(structureKey(hardSync));
   });
 
   it("names a Knob on the Organelle's screen by the Knob's name alone", () => {

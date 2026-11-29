@@ -38,7 +38,9 @@
 #X obj 30 480 +~;
 #X obj 30 515 *~;
 #X obj 30 555 outlet~;
-#X text 300 450 Inlets: pitch - tune - fine - width - pwm - mod. Two band-limited saws \, the second ahead by the pulse width. Their difference is a pulse with no DC.;
+#X text 300 450 Inlets: pitch - tune - fine - width - pwm - mod - sync. Two band-limited saws \, the second ahead by the pulse width. Their difference is a pulse with no DC. Sync and the sync choice do nothing here: with a cable in Sync ge-osc-pulse-sync runs instead.;
+#X obj 450 20 inlet~;
+#X obj 1040 70 r \$1-syncmode;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;

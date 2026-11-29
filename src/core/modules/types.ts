@@ -124,6 +124,13 @@ export interface ModuleDef {
   /** Abstraction name in `pd-lib/modules`, without `.pd`. */
   pd: string;
   /**
+   * The abstraction that runs instead of `pd` while the module's Sync input has a cable: an
+   * oscillator's, which restarts its cycle there. It has the same inlets, outlets and
+   * receivers; in `pd` the Sync inlet and the sync choice's receiver (`SYNC_MODE_PARAM`) go
+   * nowhere.
+   */
+  syncPd?: string;
+  /**
    * `outside`: the module can only run once for the whole patch, so its tile may not be in
    * the voice area (Audio Out, Audio In, the Recorder). Without it a module goes anywhere.
    */

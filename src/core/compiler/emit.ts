@@ -99,7 +99,7 @@ function addModules(
       // After the id: the values that are built into the patch, then a tap's numbers.
       const built = argumentValues(m).map((value) => ` ${value}`).join("");
       const tap = m.def.tap ? ` ${analysis.taps.get(m.instance.id) ?? 0} ${voice}` : "";
-      return [m.instance.id, patch.obj(`${m.def.pd} ${m.instance.id}${built}${tap}`, at(m.instance))];
+      return [m.instance.id, patch.obj(`${m.pd} ${m.instance.id}${built}${tap}`, at(m.instance))];
     }),
   );
   // A group's copies get their number first ($1, from [clone]) and the voice after it ($2).

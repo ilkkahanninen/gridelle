@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { abstractionLibrary } from "../pdlib";
 import { abstractionInterface, objectBoxes, objectClasses } from "../pd/inspect";
 import { isPdObject } from "../pd/vanilla049";
-import { KEYBOARD_ABSTRACTION, moduleDefs, VOICE_ABSTRACTION } from "./registry";
+import { KEYBOARD_ABSTRACTION, moduleDefs, SYNC_INPUT, SYNC_MODE_PARAM, VOICE_ABSTRACTION } from "./registry";
 import type { PortDef } from "./types";
 
 describe("module registry", () => {
@@ -37,11 +37,14 @@ describe("module registry", () => {
     }
   });
 
-  it.each(moduleDefs.map((def) => [def.type, def] as const))(
-    "%s matches its Pd abstraction",
-    (_type, def) => {
-      const text = abstractionLibrary[def.pd];
-      expect(text, `${def.pd}.pd exists in pd-lib/modules`).toBeDefined();
+  // An oscillator has a second abstraction, which runs while its Sync input has a cable, with
+  // the same inlets, outlets and receivers.
+  const abstractions = moduleDefs.flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
+  it.each(abstractions)(
+    "%s matches its module",
+    (pd, def) => {
+      const text = abstractionLibrary[pd];
+      expect(text, `${pd}.pd exists in pd-lib/modules`).toBeDefined();
       const actual = abstractionInterface(text);
       // The inlets for voice signals, which are not ports, come before those of the inputs.
       // A note port is a control inlet or outlet, every other port a signal one, in the
@@ -61,6 +64,15 @@ describe("module registry", () => {
       def.params.filter((p) => p.argument).forEach((_param, i) => expect(text, `uses its argument ${i + 2}`).toContain(`\\$${i + 2}`));
     },
   );
+
+  it("gives a module with a synced abstraction a Sync input and the choice of how it restarts", () => {
+    const synced = moduleDefs.filter((def) => def.syncPd);
+    expect(synced.map((def) => def.type).sort()).toEqual(["osc-pulse", "osc-saw", "osc-sine", "osc-tri", "osc-wavetable"]);
+    for (const def of synced) {
+      expect(def.inputs.map((p) => p.id), def.type).toContain(SYNC_INPUT);
+      expect(def.params.find((p) => p.id === SYNC_MODE_PARAM)?.options, def.type).toEqual(["Band-limited", "Plain"]);
+    }
+  });
 
   it("normalled pairs name real inputs", () => {
     for (const def of moduleDefs) {

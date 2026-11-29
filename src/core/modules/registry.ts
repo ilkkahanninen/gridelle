@@ -78,9 +78,21 @@ const modulation: ParamDef[] = [
   choice("mode", "Modulation mode", ["Linear FM", "Exponential FM", "AM"]),
 ];
 
+/**
+ * What a synced oscillator does with the jump at each restart, in the order `ge-sync-blep`
+ * numbers them: smooth it as the Saw's own wrap is (two samples later), or leave it.
+ */
+export const SYNC_MODES = ["Band-limited", "Plain"];
+/** The id of the oscillators' sync choice. Only an oscillator's synced abstraction (`syncPd`) does anything with it. */
+export const SYNC_MODE_PARAM = "syncmode";
+/** The id of the oscillators' Sync input: a cable there makes the module run its `syncPd`. */
+export const SYNC_INPUT = "sync";
+/** Restarts the cycle wherever it rises through 0: from a gate, or from another oscillator. */
+const syncInput: PortDef = { id: SYNC_INPUT, label: "Sync", hint: "gate" };
+
 /** Inputs between Fine and Mod, with their settings, are the oscillator's own (the Pulse's width). */
 const oscillator = (type: string, name: string, own: { inputs: PortDef[]; params: ParamDef[] } = { inputs: [], params: [] }): ModuleDef => {
-  const inputs = [pitchInput, settingInput("tune", "Tune"), settingInput("fine", "Fine tune"), ...own.inputs, modInput("depth")];
+  const inputs = [pitchInput, settingInput("tune", "Tune"), settingInput("fine", "Fine tune"), ...own.inputs, modInput("depth"), syncInput];
   return {
     type,
     name,
@@ -90,8 +102,9 @@ const oscillator = (type: string, name: string, own: { inputs: PortDef[]; params
     layout: "rows",
     inputs,
     outputs: [audioOutput],
-    params: [...tuning, ...own.params, ...modulation],
+    params: [...tuning, ...own.params, ...modulation, choice(SYNC_MODE_PARAM, "Sync", SYNC_MODES)],
     pd: `ge-${type}`,
+    syncPd: `ge-${type}-sync`,
   };
 };
 

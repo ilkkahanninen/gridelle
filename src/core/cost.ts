@@ -2,7 +2,7 @@ import { analyze, containerChain, type Analysis } from "./compiler/analyze";
 import { MAIN, VOICE } from "./model/area";
 import { moduleName } from "./model/ops";
 import type { ModuleId, PatchDocument } from "./model/types";
-import { moduleDefs, VOICE_ABSTRACTION } from "./modules/registry";
+import { moduleDefs, SYNC_INPUT, VOICE_ABSTRACTION } from "./modules/registry";
 import measured from "./modules/costs.json";
 
 /*
@@ -39,6 +39,13 @@ export const CPU_OVER = 85;
 /** The key `costs.json` has for what every voice runs besides its modules (`ge-voice`). */
 export const VOICE_COST = "@voice";
 
+/**
+ * After a module's type, the key `costs.json` has for it while its Sync input has a cable and
+ * it runs its `syncPd`. That is measured Band-limited: Plain costs less, and the estimate,
+ * which a choice does not move, would rather be high than low.
+ */
+export const SYNCED_COST = ":sync";
+
 const COSTS: Readonly<Record<string, number>> = measured.costs;
 
 export interface CostPart {
@@ -70,9 +77,10 @@ function copiesIn(analysis: Analysis, container: string): number {
 /** The patch's cost on the Organelle, from its analysis. A module with no measured cost counts as nothing. */
 export function estimateFromAnalysis(analysis: Analysis): CpuEstimate {
   const parts = analysis.modules
-    .map(({ instance, def, container }): CostPart => {
+    .map(({ instance, def, container, pd }): CostPart => {
       const copies = copiesIn(analysis, container);
-      return { module: instance.id, name: moduleName(instance, def), copies, percent: copies * (COSTS[def.type] ?? 0) * ORGANELLE_PER_SAW };
+      const cost = pd === def.syncPd ? (COSTS[def.type + SYNCED_COST] ?? COSTS[def.type]) : COSTS[def.type];
+      return { module: instance.id, name: moduleName(instance, def), copies, percent: copies * (cost ?? 0) * ORGANELLE_PER_SAW };
     })
     .sort((a, b) => b.percent - a.percent);
   const voices = analysis.copies * (COSTS[VOICE_COST] ?? 0) * ORGANELLE_PER_SAW;
@@ -99,18 +107,22 @@ export interface CostBenchModule {
 }
 
 export function costBenchPlan(): CostBenchModule[] {
-  const modules = moduleDefs.map((def): CostBenchModule => {
+  const bench = (def: (typeof moduleDefs)[number], synced: boolean): CostBenchModule => {
     const voice = (def.voiceInlets ?? []).map(() => "main" as const);
     const inputs = def.inputs.map((port): string | number => {
       if (port.kind === "notes") return "control";
       if (port.unpatched !== undefined) return port.unpatched;
       if (port.id === "mod" || port.id === "pwm") return "mod";
+      // Synced, an oscillator restarts at every rise of the signal fed; unsynced, nothing comes.
+      if (port.id === SYNC_INPUT) return synced ? "main" : "mod";
       return "main";
     });
     // The values built in (a sample slot), then a Scope's number and voice.
     const built = def.params.filter((p) => p.argument).map((p) => String(p.default));
     const tap = def.tap ? ["0", "-1"] : [];
-    return { type: def.type, pd: def.pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
-  });
+    const [type, pd] = synced ? [def.type + SYNCED_COST, def.syncPd!] : [def.type, def.pd];
+    return { type, pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
+  };
+  const modules = moduleDefs.flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
   return [...modules, { type: VOICE_COST, pd: VOICE_ABSTRACTION, inlets: ["control"], args: "" }];
 }

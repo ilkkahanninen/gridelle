@@ -10,7 +10,7 @@
 #X obj 160 240 ge-keyboard;
 #X obj 290 205 sig~ 1;
 #X obj 550 30 loadbang;
-#X msg 550 65 \; ge1-rate 4 \; ge1-level 1 \; ge1-shape 4 \; ge2-tune 0 \; ge2-fine 0 \; ge2-depth 0.25 \; ge2-mode 0 \; ge3-level 1 \; ge4-attack 5 \; ge4-decay 200 \; ge4-sustain 0.6 \; ge4-release 100 \; ge5-level 1 \; ge6-level 0.25;
+#X msg 550 65 \; ge1-rate 4 \; ge1-level 1 \; ge1-shape 4 \; ge2-tune 0 \; ge2-fine 0 \; ge2-depth 0.25 \; ge2-mode 0 \; ge2-syncmode 0 \; ge3-level 1 \; ge4-attack 5 \; ge4-decay 200 \; ge4-sustain 0.6 \; ge4-release 100 \; ge5-level 1 \; ge6-level 0.25;
 #X connect 1 0 2 0;
 #X connect 1 1 2 1;
 #X connect 2 0 3 0;

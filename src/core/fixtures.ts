@@ -754,6 +754,31 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * Hard sync, as it is usually heard: a Saw restarted by another at the note's pitch, its Tune
+ * swept down by the envelope that opens the Amp, from 19 semitones up towards half that.
+ */
+export const hardSync: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Hard Sync",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "osc-saw", x: 2, y: 0, params: { tune: 19 } },
+    { id: "ge3", type: "amp", x: 4, y: 0, params: {} },
+    { id: "ge4", type: "audio-out", x: 5, y: 0, params: {} },
+    { id: "ge5", type: "env-adsr", x: 2, y: 3, params: { attack: 2, decay: 400, sustain: 0.5, release: 150 } },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "sync" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge2", port: "tune" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge3", port: "cv" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "left" } },
+  ],
+  pages: [],
+}, ["ge4"]);
+
+/**
  * One Knob before the voices, on the first knob page, moves two settings of every voice's
  * Low-pass at once: its cutoff (through the Modulation input, up to 36 semitones) and its
  * resonance (through the Resonance input), from a quarter of the way up.
@@ -900,6 +925,7 @@ export const fixtures = {
   wavetable,
   "shared-lfo": sharedLfo,
   "macro-knob": macroKnob,
+  "hard-sync": hardSync,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,
