@@ -25,7 +25,7 @@ import {
   findFreeCell,
   makeRoom,
   moduleName,
-  passesWhenBypassed,
+  passesThrough,
   toggleBypass,
   settingName,
   moveModules,
@@ -267,7 +267,7 @@ describe("bypass", () => {
   });
 
   it("lets a signal through a module in a chain, and none out of one that makes it", () => {
-    const through = (type: string) => passesWhenBypassed(getModuleDef(type)!);
+    const through = (type: string) => passesThrough(getModuleDef(type)!);
     const chained = ["filter-lp", "fx-delay", "shaper-soft", "eq", "amp", "attenuator", "compressor", "pitch-glide", "pitch-quantize", "arpeggiator", "sample-hold", "math-scale"];
     const makers = ["osc-saw", "osc-wavetable", "noise", "lfo", "env-adsr", "keys", "clock", "sequencer", "math-constant", "knob", "aux", "follower", "audio-out", "scope"];
     expect(chained.filter((type) => !through(type))).toEqual([]);
@@ -810,6 +810,16 @@ describe("removing a module from a chain", () => {
   it("only removes the cables of a module at the end of a chain", () => {
     expect(cables(remove(basicSynth, "ge1"))).toEqual(["ge2.out>ge3.in", "ge3.out>ge4.left", "ge5.out>ge2.mod", "ge6.out>ge3.cv"]);
     expect(cables(remove(basicSynth, "ge4"))).toEqual(["ge1.out>ge2.in", "ge2.out>ge3.in", "ge5.out>ge2.mod", "ge6.out>ge3.cv"]);
+  });
+
+  it("does not pass on an oscillator's pitch as if it were its sound", () => {
+    let doc = build(["pitch-transpose", 0, 0], ["osc-saw", 2, 0], ["filter-lp", 4, 0]);
+    doc = connect(doc, port("ge1", "out"), port("ge2", "pitch"));
+    doc = connect(doc, port("ge2", "out"), port("ge3", "in"));
+    expect(cables(remove(doc, "ge2"))).toEqual([]);
+    // A pitch module in a chain of pitches passes it on.
+    const glide = connect(build(["pitch-transpose", 0, 0], ["pitch-glide", 2, 0], ["osc-saw", 4, 0]), port("ge1", "out"), port("ge2", "pitch"));
+    expect(cables(remove(connect(glide, port("ge2", "out"), port("ge3", "pitch")), "ge2"))).toEqual(["ge1.out>ge3.pitch"]);
   });
 
   it("does not pass on what was patched into another input", () => {

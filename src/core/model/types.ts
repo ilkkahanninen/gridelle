@@ -26,7 +26,7 @@ export interface ModuleInstance {
   /**
    * Taken out of the patch as if it were not there (`compiler/bypass.ts`), in the preview and
    * in what is exported: where its first input and first output carry the same kind of
-   * signal, what fed the one goes to what the other fed (`ops.passesWhenBypassed`); otherwise
+   * signal, what fed the one goes to what the other fed (`ops.passesThrough`); otherwise
    * its outputs give nothing. Absent when it is not bypassed.
    */
   bypassed?: boolean;

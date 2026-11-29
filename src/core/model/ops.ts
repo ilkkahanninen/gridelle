@@ -209,15 +209,11 @@ export function moveModules(doc: PatchDocument, ids: ReadonlySet<ModuleId>, delt
  * Remove modules together with their cables and knob assignments.
  *
  * A module taken out of a chain leaves the chain patched: what fed its first input now
- * feeds whatever its first output fed. That undoes `addModuleAtPort`, and it looks
+ * feeds whatever its first output fed, where it passes a signal on (`passesThrough`; not an
+ * oscillator, whose pitch is no sound). That undoes `addModuleAtPort`, and it looks
  * through a run of removed modules. Cables on its other ports go with it.
  */
-export function removeModules(
-  doc: PatchDocument,
-  picked: ReadonlySet<ModuleId>,
-  /** Which removed modules let a signal through from their first input to their first output. */
-  through: (def: ModuleDef) => boolean = () => true,
-): PatchDocument {
+export function removeModules(doc: PatchDocument, picked: ReadonlySet<ModuleId>): PatchDocument {
   // A unison group goes with all that is in it.
   const groups = groupsOf(doc).filter((g) => picked.has(g.id));
   const ids = new Set([...picked, ...doc.modules.filter((m) => groups.some((g) => containerOf(doc, m) === g.id)).map((m) => m.id)]);
@@ -232,7 +228,7 @@ export function removeModules(
     const module = doc.modules.find((m) => m.id === ref.module);
     const def = module && getModuleDef(module.type);
     const input = def?.inputs[0];
-    if (!input || def.outputs[0]?.id !== ref.port || !through(def)) return null;
+    if (!input || def.outputs[0]?.id !== ref.port || !passesThrough(def)) return null;
     const feed = doc.cables.find((c) => c.to.module === ref.module && c.to.port === input.id);
     return feed ? standIn(feed.from, seen) : null;
   };
@@ -889,14 +885,16 @@ export function settingName(
 }
 
 /**
- * Whether a bypassed module lets the signal at its first input through to its first output,
- * or gives nothing. It lets it through where it sits in a chain: the two carry the same kind
- * of signal (audio, a pitch, notes), and the input is not a control, a setting's or one that
- * rests at a value (a filter, an effect, Glide, the Arpeggiator, an operator's first input;
- * the Amp's and the Attenuator's In carry their Level and count). A module that makes a
- * signal gives nothing: an oscillator from a pitch, an LFO, an envelope, a Clock from Run.
+ * Whether a module taken out of the patch, deleted (`removeModules`) or bypassed, leaves the
+ * signal at its first input going on to what its first output fed, or leaves nothing there.
+ * It passes the signal on where it sits in a chain: the two carry the same kind of signal
+ * (audio, a pitch, notes), and the input is not a control, a setting's or one that rests at a
+ * value (a filter, an effect, Glide, the Arpeggiator, an operator's first input; the Amp's
+ * and the Attenuator's In carry their Level and count). A module that makes a signal leaves
+ * nothing: an oscillator, whose pitch would otherwise go on as if it were sound, an LFO, an
+ * envelope, a Clock from Run.
  */
-export function passesWhenBypassed(def: ModuleDef): boolean {
+export function passesThrough(def: ModuleDef): boolean {
   const [input, output] = [def.inputs[0], def.outputs[0]];
   if (!input || !output || input.unpatched !== undefined) return false;
   return (input.kind ?? "signal") === (output.kind ?? "signal") && input.hint === output.hint && (!input.param || input.hint === "audio");
