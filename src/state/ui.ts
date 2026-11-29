@@ -4,6 +4,9 @@ import type { Cable, PortRef } from "../core/model/types";
 import type { Point, View } from "../ui/canvas/geometry";
 
 /** A cable being dragged out of a port. */
+/** The module browser's search field, which ⌘F goes to. */
+export const MODULE_SEARCH_ID = "module-search";
+
 export interface CableDrag {
   /** The port the drag started from (or, for a picked-up cable, its far end). */
   anchor: PortRef;

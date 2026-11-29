@@ -83,6 +83,7 @@ async function build(): Promise<void> {
           remove,
           bypass,
           await textOr("Select All", "selectAll", "selectAll", "CmdOrCtrl+A"),
+          await item("Find Module…", "find", "CmdOrCtrl+F"),
           await separator(),
           group,
           ungroup,

@@ -4,6 +4,37 @@
   background: var(--chrome);
 }
 
+/* The search field, left of the kinds. */
+.palette-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid var(--line);
+}
+
+.palette-search input {
+  width: 120px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.palette-search input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.palette-none {
+  margin: 0;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 /*
  * Kinds of module, filled column by column: four rows, so that all twelve kinds fit in
  * three columns and the strip is no taller than its module cards.

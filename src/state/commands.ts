@@ -1,7 +1,7 @@
 import { exportToOrganelle, newPatch, savePatch, sendToOrganelle } from "./actions";
 import { copySelection, cutSelection, duplicateSelection, pasteClipboard } from "./clipboard";
 import { useEditor } from "./store";
-import { showSidePane } from "./ui";
+import { MODULE_SEARCH_ID, showSidePane } from "./ui";
 
 /** What the keyboard shortcuts and the menu bar both do. */
 export type Command =
@@ -20,7 +20,8 @@ export type Command =
   | "selectAll"
   | "group"
   | "ungroup"
-  | "bypass";
+  | "bypass"
+  | "find";
 
 const RUN: Record<Command, () => void> = {
   new: () => void newPatch(),
@@ -43,6 +44,13 @@ const RUN: Record<Command, () => void> = {
   group: () => void useEditor.getState().wrapSelection(),
   ungroup: () => void useEditor.getState().ungroupSelection(),
   bypass: () => useEditor.getState().bypassSelection(),
+  find: () => {
+    const field = document.getElementById(MODULE_SEARCH_ID);
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      field.select();
+    }
+  },
 };
 
 /** Where a command came from: a key the page saw, or the menu bar (a click, or its shortcut). */

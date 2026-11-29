@@ -1,3 +1,4 @@
+import { addNearCentre } from "./addNearCentre";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { containerOf, groupParent, groupsOf, isVoiceNotes, placement, shelfPorts, VOICE, VOICE_NOTES } from "../../core/model/area";
 import * as ops from "../../core/model/ops";
@@ -394,12 +395,7 @@ export function GridCanvas() {
         else editor.addModule(placing, cell);
       } else if ((e.target as HTMLElement | null)?.closest(".palette-modules")) {
         // Clicked in the module browser without dragging out: put it near the middle of the view.
-        const { view, viewport } = useUi.getState();
-        const centre = {
-          x: (viewport.width / 2 - view.panX) / view.zoom,
-          y: (viewport.height / 2 - view.panY) / view.zoom,
-        };
-        editor.addModule(placing, ops.findFreeCell(editor.doc, placing, cellCentredOn(centre, def)));
+        addNearCentre(placing);
       }
     };
     const key = (e: KeyboardEvent) => e.key === "Escape" && useUi.setState({ placing: null });

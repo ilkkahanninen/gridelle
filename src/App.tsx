@@ -37,6 +37,8 @@ function useShortcuts() {
       } else if (command && key === "e") {
         // Shift sends it over Wi-Fi instead of writing a folder.
         run(e.shiftKey ? "send" : "export");
+      } else if (command && key === "f") {
+        run("find");
       } else if (isTextField(e.target)) {
         // Let text fields keep undo, select-all and delete for themselves.
       } else if (command && key === "z") {
