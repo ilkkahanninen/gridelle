@@ -14,11 +14,19 @@ import { showSidePane } from "./ui";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** True when it is fine to replace the current patch (nothing unsaved, or the user agreed). */
-async function mayDiscard(): Promise<boolean> {
+/**
+ * True when it is fine to leave the current patch, for another or by quitting: nothing is
+ * unsaved, or the user chose Don't Save, or chose Save and it was saved. `before` ends the
+ * question ("quitting").
+ */
+export async function mayLeave(before: string): Promise<boolean> {
   const state = useEditor.getState();
   if (!hasUnsavedChanges(state)) return true;
-  return files.confirm(`“${state.doc.name}” has unsaved changes. Discard them?`, "Discard changes");
+  const answer = await files.askSave(`“${state.doc.name}” has unsaved changes. Save them before ${before}?`);
+  if (answer !== "save") return answer === "discard";
+  await savePatch();
+  // Saving can be called off (another preset has the name) or fail, and says so itself.
+  return !hasUnsavedChanges(useEditor.getState());
 }
 
 /**
@@ -26,7 +34,7 @@ async function mayDiscard(): Promise<boolean> {
  * nowhere: saving it then asks before it replaces that preset.
  */
 export async function openPreset(preset: PresetFile): Promise<void> {
-  if (!(await mayDiscard())) return;
+  if (!(await mayLeave(`opening “${preset.name}”`))) return;
   try {
     // A patch from an older build may have tiles that overlap now that some modules are larger.
     const doc = settle(parseDocument(await files.readTextFile(preset.path)));
@@ -41,7 +49,7 @@ export async function openPreset(preset: PresetFile): Promise<void> {
  * with when that preset is not there or cannot be read.
  */
 export async function newPatch(): Promise<void> {
-  if (!(await mayDiscard())) return;
+  if (!(await mayLeave("starting a new patch"))) return;
   const base = usePresets.getState().saved.find((preset) => preset.name === NEW_PATCH_NAME);
   let doc = builtInNewPatch;
   if (base) {

@@ -1,6 +1,5 @@
-import * as files from "../bridge/files";
 import * as app from "../bridge/quit";
-import { savePatch } from "./actions";
+import { mayLeave } from "./actions";
 import { hasUnsavedChanges, useEditor } from "./store";
 
 /**
@@ -31,18 +30,8 @@ export async function quitAfterAsking(): Promise<void> {
   if (asking) return;
   asking = true;
   try {
-    if (await mayQuit()) await app.quit();
+    if (await mayLeave("quitting")) await app.quit();
   } finally {
     asking = false;
   }
-}
-
-async function mayQuit(): Promise<boolean> {
-  const state = useEditor.getState();
-  if (!hasUnsavedChanges(state)) return true;
-  const answer = await files.askSave(`“${state.doc.name}” has unsaved changes. Save them before quitting?`);
-  if (answer !== "save") return answer === "discard";
-  await savePatch();
-  // Saving can be called off (another preset has the name) or fail, and says so itself.
-  return !hasUnsavedChanges(useEditor.getState());
 }

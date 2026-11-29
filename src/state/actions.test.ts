@@ -3,6 +3,7 @@ import { basicSynth } from "../core/fixtures";
 
 vi.mock("../bridge/organelle", () => ({ sendPatch: vi.fn() }));
 vi.mock("../bridge/files", () => ({
+  askSave: vi.fn(),
   confirm: vi.fn(),
   showError: vi.fn(),
   showInfo: vi.fn(),
@@ -196,19 +197,49 @@ describe("presets", () => {
     expect(hasUnsavedChanges(editor())).toBe(false);
   });
 
-  it("asks before opening over unsaved changes, and stays when the answer is no", async () => {
+  it("asks before opening over unsaved changes, and stays on Cancel", async () => {
+    const askSave = vi.mocked(files.askSave);
     read.mockResolvedValue(serializeDocument(newPatch));
     editor().apply((doc) => ({ ...doc, voices: 2 }));
     const changed = editor().doc;
-    ask.mockResolvedValue(false);
+    askSave.mockResolvedValue("cancel");
     await openPreset(file("Other"));
     await startNew();
-    expect(ask).toHaveBeenCalledTimes(2);
+    expect(askSave.mock.calls).toEqual([
+      ["“Basic Synth” has unsaved changes. Save them before opening “Other”?"],
+      ["“Basic Synth” has unsaved changes. Save them before starting a new patch?"],
+    ]);
     expect(read).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(editor().doc).toBe(changed);
-    ask.mockResolvedValue(true);
+    askSave.mockResolvedValue("discard");
     await openPreset(file("Other"));
+    expect(save).not.toHaveBeenCalled();
     expect(editor().doc).toEqual(newPatch);
+  });
+
+  it("saves the patch before opening another on Save, and stays when saving is called off", async () => {
+    const askSave = vi.mocked(files.askSave);
+    read.mockResolvedValue(serializeDocument(newPatch));
+    askSave.mockResolvedValue("save");
+    // Another preset has the name, and the answer to replacing it is no.
+    editor().apply((doc) => ({ ...doc, voices: 2 }));
+    save.mockRejectedValueOnce("exists");
+    ask.mockResolvedValue(false);
+    await openPreset(file("Other"));
+    expect(read).not.toHaveBeenCalled();
+    expect(hasUnsavedChanges(editor())).toBe(true);
+    // Saved, then opened.
+    ask.mockResolvedValue(true);
+    save.mockRejectedValueOnce("exists");
+    await openPreset(file("Other"));
+    expect(save.mock.calls.map(([name, contents, overwrite]) => [name, JSON.parse(contents).voices, overwrite])).toEqual([
+      ["Basic Synth", 2, false],
+      ["Basic Synth", 2, false],
+      ["Basic Synth", 2, true],
+    ]);
+    expect(editor().doc).toEqual(newPatch);
+    expect(editor().filePath).toBe(at("Other"));
   });
 
   it("keeps the patch that is open when a preset cannot be read", async () => {
