@@ -74,6 +74,7 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-math-add" | "ge-math-multiply" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
         "ge-math-abs" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
         "ge-math-constant" => &[],
+        "ge-control-knob" => &[Setting],
         "ge-math-scale" | "ge-math-smooth" => &[Main, Setting, Setting],
         "ge-math-crossfade" => &[Main, Mod, Setting],
         "ge-logic-compare" | "ge-logic-divider" => &[Main, Setting],
@@ -1790,6 +1791,16 @@ fn math_modules(pd: &mut Pd, dir: &Path) {
             close(settled_pitch(pd), value, 0.0001, &format!("constant is its Value, {value}"));
         }
     });
+    // The Knob's input rests at 1 here, as the compiler leaves it with no cable.
+    with_values(pd, dir, "ge-control-knob", |pd| {
+        for (from, to, value, expected) in [(0.0, 1.0, 0.25, 0.25), (2.0, -2.0, 0.25, 1.0), (100.0, 300.0, 1.0, 300.0)] {
+            set(pd, &[("from", from), ("to", to), ("value", value)]);
+            close(settled_pitch(pd), expected, 0.001, &format!("knob is From {from} + (To {to} - From) x Value {value}"));
+        }
+        set(pd, &[("value", 0.8)]);
+        pd.send_float("t-in0", 0.5);
+        close(settled_pitch(pd), 180.0, 0.001, "knob's input multiplies its Value");
+    });
     with_values(pd, dir, "ge-math-scale", |pd| {
         set(pd, &[("amount", -2.0), ("offset", 0.25)]);
         close(result(pd, 0.5, 0.0), -0.75, 0.0001, "scale is in x Amount + Offset");
@@ -2445,6 +2456,12 @@ fn with_setting(pd: &mut Pd, dir: &Path, name: &str, inlet: usize, receiver: &st
             }
             measure(pd)
         })
+    } else if name == "ge-control-knob" {
+        // From 0 to 1: the output is Value x In. Unset, both would be 0, and so would every render.
+        with_values(pd, dir, name, |pd| {
+            set(pd, &[("from", 0.0), ("to", 1.0)]);
+            measure(pd)
+        })
     } else if name.starts_with("ge-math-") || name.starts_with("ge-logic-") {
         with_values(pd, dir, name, |pd| {
             set(pd, &[("amount", 1.0), ("offset", 0.5), ("mix", 0.5), ("value", 1.0), ("range", 0.0)]);
@@ -2529,6 +2546,7 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-pitch-transpose", 1, "octave", 2.0, 0.5),
         ("ge-pitch-transpose", 2, "semi", 3.0, 4.0),
         ("ge-pitch-glide", 1, "time", 400.0, 0.5),
+        ("ge-control-knob", 0, "value", 0.8, 0.5),
         ("ge-math-scale", 1, "amount", 1.6, 0.5),
         ("ge-math-scale", 2, "offset", 0.8, -0.5),
         ("ge-math-crossfade", 2, "mix", 0.8, 0.5),

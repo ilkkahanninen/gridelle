@@ -26,6 +26,14 @@
     "args": ""
   },
   {
+    "type": "knob",
+    "pd": "ge-control-knob",
+    "inlets": [
+      1
+    ],
+    "args": ""
+  },
+  {
     "type": "sample-player",
     "pd": "ge-sample-player",
     "inlets": [

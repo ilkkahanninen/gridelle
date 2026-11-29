@@ -25,6 +25,7 @@ import {
   findFreeCell,
   makeRoom,
   moduleName,
+  settingName,
   moveModules,
   moveArea,
   resizeArea,
@@ -259,6 +260,17 @@ describe("a module's own name", () => {
     expect(named.modules[1]).toBe(doc.modules[1]);
     // No name is no field at all: the document is as it was.
     expect(renameModule(named, "ge1", "")).toEqual(doc);
+  });
+
+  it("names its settings, except one that is what the module is, which goes by the name alone", () => {
+    const named = renameModule(doc, "ge1", "Bass filter");
+    const cutoff = def.params.find((p) => p.id === "cutoff")!;
+    expect(settingName(doc.modules[0], def, cutoff)).toBe("Low-pass Cutoff");
+    expect(settingName(named.modules[0], def, cutoff)).toBe("Bass filter Cutoff");
+    const knob = getModuleDef("knob")!;
+    const value = knob.params.find((p) => p.id === "value")!;
+    expect(settingName({}, knob, value)).toBe("Knob");
+    expect(settingName({ name: "Brightness" }, knob, value)).toBe("Brightness");
   });
 
   it("is kept as typed, though spaces alone are no name", () => {

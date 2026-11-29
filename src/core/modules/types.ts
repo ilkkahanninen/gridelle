@@ -72,6 +72,11 @@ export interface ParamDef {
    */
   entry?: boolean;
   /**
+   * The setting is what the module is (a Knob's Value), so the module's name alone names
+   * it where settings are named: the Knob pages panel and the Organelle's screen.
+   */
+  bare?: boolean;
+  /**
    * The value is built into the patch instead of sent to it: it is passed to the module's
    * abstraction as a creation argument after the module's id (`$2`, then `$3` for a second
    * such parameter), there is no receiver for it, and changing it reloads the patch. For

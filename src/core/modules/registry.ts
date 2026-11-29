@@ -330,6 +330,26 @@ const DEFS: ModuleDef[] = [
     pd: "ge-keys",
   },
   {
+    // A setting to put on an Organelle knob, given out as a signal: From + (To - From) x
+    // Value x In. Cabled to several settings' inputs, one knob moves them all. At its
+    // defaults it gives 1, which is what an input holds with no cable, so cabling one in
+    // changes nothing until it is turned. Not ge-knob: that is the knob pages' helper.
+    type: "knob",
+    name: "Knob",
+    category: "io",
+    width: 1,
+    height: 1,
+    layout: "rows",
+    inputs: [settingInput("value", "Value")],
+    outputs: [anyOutput],
+    params: [
+      { id: "value", label: "Value", min: 0, max: 1, default: 1, curve: "lin", bare: true },
+      { id: "from", label: "From", min: -10000, max: 10000, default: 0, curve: "lin", entry: true },
+      { id: "to", label: "To", min: -10000, max: 10000, default: 1, curve: "lin", entry: true },
+    ],
+    pd: "ge-control-knob",
+  },
+  {
     // Plays its sample from a trigger. Middle C is the sample as recorded. Once plays to
     // the end whatever the key does; Loop goes round.
     type: "sample-player",

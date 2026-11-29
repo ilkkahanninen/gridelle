@@ -240,9 +240,10 @@ export const ModuleTile = memo(function ModuleTile({
   const rows = def.layout === "rows";
   if (rows) classes.push("tile-rows");
   // Below the name is the first row: a narrow tile whose first row has a knob (the
-  // Attenuator) has no room there for the picture. A typed value (the Constant's) is shown
-  // there instead of it.
-  const entry = def.params.find((p) => p.entry);
+  // Attenuator, the Knob) has no room there for the picture. A typed value is shown there
+  // instead of it on a tile with no knobs (the Constant's); the Knob's are in the settings pane.
+  const knobs = def.params.some((p) => !p.entry && !p.options);
+  const entry = knobs ? undefined : def.params.find((p) => p.entry);
   const picture = !entry && (!narrow || !(rows && def.inputs[0]?.param));
 
   return (

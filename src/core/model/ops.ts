@@ -23,7 +23,7 @@ import {
 } from "./area";
 import { AREA, Boxes, holderOf, layoutAllowed, TOP, type Way } from "./layout";
 import { DEFAULT_BANK, wavetableBank } from "../wavetables/banks";
-import type { ModuleDef, PortDef } from "../modules/types";
+import type { ModuleDef, ParamDef, PortDef } from "../modules/types";
 import {
   KNOBS_PER_PAGE,
   MAX_CYCLE,
@@ -867,6 +867,20 @@ export function setWavetable(doc: PatchDocument, id: ModuleId, bank: string): Pa
  */
 export function moduleName(module: Pick<ModuleInstance, "name">, def: Pick<ModuleDef, "name">): string {
   return module.name?.trim() || def.name;
+}
+
+/**
+ * What a module's setting is called where settings are named, as the Knob pages panel does:
+ * `Low-pass Cutoff`, or the module's name alone for a setting that is what the module is
+ * (`ParamDef.bare`, a Knob's Value).
+ */
+export function settingName(
+  module: Pick<ModuleInstance, "name">,
+  def: Pick<ModuleDef, "name">,
+  param: Pick<ParamDef, "label" | "bare">,
+): string {
+  const name = moduleName(module, def);
+  return param.bare ? name : `${name} ${param.label}`;
 }
 
 /** Set how many notes play at once: a whole number from `MIN_VOICES` to `MAX_VOICES`. */

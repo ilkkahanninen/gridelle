@@ -754,6 +754,34 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * One Knob before the voices, on the first knob page, moves two settings of every voice's
+ * Low-pass at once: its cutoff (through the Modulation input, up to 36 semitones) and its
+ * resonance (through the Resonance input), from a quarter of the way up.
+ */
+export const macroKnob: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Macro Knob",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "knob", x: 0, y: 1, params: { value: 0.5, from: 0.25, to: 1 } },
+    { id: "ge2", type: "osc-saw", x: 3, y: 1, params: {} },
+    { id: "ge3", type: "filter-lp", x: 5, y: 1, params: { cutoff: 400, res: 0.6, mod: 36 } },
+    { id: "ge4", type: "amp", x: 7, y: 1, params: {} },
+    { id: "ge5", type: "env-adsr", x: 5, y: 4, params: { attack: 2, decay: 200, sustain: 0.6, release: 150 } },
+    { id: "ge6", type: "audio-out", x: 10, y: 1, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
+    { from: { module: "ge1", port: "out" }, to: { module: "ge3", port: "mod" } },
+    { from: { module: "ge1", port: "out" }, to: { module: "ge3", port: "res" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+  ],
+  pages: [{ name: "Macro", knobs: [{ module: "ge1", param: "value" }, null, null, null] }],
+}, ["ge1", "ge6"]);
+
+/**
  * An Arpeggiator before the voices: it plays the held keys up over two octaves, a sixteenth
  * each at 120, into the voices' Notes input. Each note opens a short envelope.
  */
@@ -871,6 +899,7 @@ export const fixtures = {
   dynamics,
   wavetable,
   "shared-lfo": sharedLfo,
+  "macro-knob": macroKnob,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,

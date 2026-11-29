@@ -29,6 +29,7 @@
     "fx-reverb": 3.9,
     "fx-room": 2.67,
     "keys": 0.01,
+    "knob": 0.12,
     "lfo": 1.06,
     "lfo-random": 0.65,
     "limiter": 2.05,

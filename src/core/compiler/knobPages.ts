@@ -74,12 +74,15 @@ function valueWidth(param: ParamDef): number {
 /**
  * `Low-pass Cutoff`, or `Bass filter Cutoff` for a module the user has named, shortened so that label, value and unit fit on one screen line: with
  * the parameter's short name if it has one (`Low-pass Res`), then by trimming the module's.
+ * A bare setting is the module's name alone (`Knob`, `Brightness`).
  */
 function slotLabel(binding: KnobBinding): string {
   const unit = binding.param.unit ? ` ${binding.param.unit}` : "";
   const room = SCREEN_COLUMNS - valueWidth(binding.param) - unit.length - 1;
   // The module's own name if it has one; the name of its type if nothing of that can be shown.
   const module = screenText(moduleName(binding.module.instance, binding.module.def)) || screenText(binding.module.def.name);
+  // A setting that is what its module is (a Knob's Value) goes by the module's name alone.
+  if (binding.param.bare) return module.slice(0, room).trim();
   const full = `${module} ${screenText(binding.param.label)}`;
   if (full.length <= room) return full;
   const label = screenText(binding.param.short ?? binding.param.label);

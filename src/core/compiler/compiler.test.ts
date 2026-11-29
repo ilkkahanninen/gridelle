@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { basicSynth, fixtures, sharedFilter } from "../fixtures";
+import { basicSynth, fixtures, macroKnob, sharedFilter } from "../fixtures";
 import * as ops from "../model/ops";
 import { DEFAULT_VOICING, DOCUMENT_VERSION, type PatchDocument, type Voicing } from "../model/types";
 import { objectBoxes, objectClasses } from "../pd/inspect";
@@ -712,6 +712,17 @@ describe("knob pages", () => {
     expect(unused.files["main.pd"]).not.toContain("ge-page");
     expect(unused.files["ge-knob.pd"]).toBeUndefined();
     expect(unused.knobSlots).toEqual([]);
+  });
+
+  it("names a Knob on the Organelle's screen by the Knob's name alone", () => {
+    const main = compile(macroKnob, abstractionLibrary).files["main.pd"];
+    expect(main).toContain("Knob \\$1;");
+    expect(main).not.toContain("Value");
+    const named = compile(ops.renameModule(macroKnob, "ge1", "Brightness"), abstractionLibrary).files["main.pd"];
+    expect(named).toContain("Brightness \\$1;");
+    // Cut to what the line has room for beside a value of 0.00 to 1.00.
+    const long = compile(ops.renameModule(macroKnob, "ge1", "Filter and resonance"), abstractionLibrary).files["main.pd"];
+    expect(long).toContain("Filter and reson \\$1;");
   });
 
   it("names a setting on the Organelle's screen by the module's own name, where it has one", () => {
