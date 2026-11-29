@@ -754,6 +754,38 @@ export const sharedLfo: PatchDocument = {
 };
 
 /**
+ * A plucked string in each voice, straight to the output: a note plucks it, and it dies
+ * away by itself in its Decay, with no Amp.
+ */
+export const pluckedString: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Plucked String",
+  voices: 4,
+  modules: [
+    { id: "ge1", type: "string", x: 0, y: 0, params: { decay: 0.8, damping: 0.4, position: 0.13 } },
+    { id: "ge2", type: "audio-out", x: 2, y: 0, params: {} },
+  ],
+  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "left" } }],
+  pages: [],
+}, ["ge2"]);
+
+/**
+ * A blown pipe in each voice, straight to the output: it sounds while its key is held (Blow
+ * follows the key gate), and stops when the breath does.
+ */
+export const blownPipe: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Blown Pipe",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "pipe", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "audio-out", x: 2, y: 0, params: {} },
+  ],
+  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "left" } }],
+  pages: [],
+}, ["ge2"]);
+
+/**
  * Basic Synth's chain with two modules bypassed: the Low-pass, which the saw then skips on
  * its way to the Amp, and an LFO on the saw's Fine tune, which then gives nothing. The
  * Low-pass's Cutoff is on a knob, which is not on the Organelle while it is bypassed.
@@ -1007,6 +1039,8 @@ export const fixtures = {
   "aux-octave": auxOctave,
   "eq-tone": eqTone,
   bypass,
+  "plucked-string": pluckedString,
+  "blown-pipe": blownPipe,
   arpeggio,
   "mono-lead": monoLead,
   "new-patch": newPatch,

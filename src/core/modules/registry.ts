@@ -540,6 +540,69 @@ const DEFS: ModuleDef[] = [
     sample: "wavetable",
   },
   {
+    // A plucked string, digital waveguide (extended Karplus-Strong), an octave below the note
+    // as the oscillators play. A rise of Pluck plucks it with a burst of noise, times
+    // Velocity; In excites it too. Runs at block~ 16, so it reaches sr / 19 (2.3 kHz).
+    type: "string",
+    name: "String",
+    category: "oscillator",
+    width: 2,
+    height: 5,
+    layout: "rows",
+    inputs: [
+      pitchInput,
+      settingInput("tune", "Tune"),
+      settingInput("fine", "Fine tune"),
+      { id: "pluck", label: "Pluck", hint: "gate", precord: "gate" },
+      { id: "velocity", label: "Velocity", hint: "mod", precord: "velocity" },
+      audioInput,
+      settingInput("decay", "Decay"),
+      settingInput("damping", "Damping"),
+      settingInput("position", "Position"),
+    ],
+    outputs: [audioOutput],
+    params: [
+      ...tuning,
+      // The fundamental falls 60 dB in this time; with Damping, higher partials sooner.
+      { id: "decay", label: "Decay", min: 0.05, max: 20, default: 2, curve: "exp", unit: "s", decimals: 2 },
+      { id: "damping", label: "Damping", min: 0, max: 1, default: 0.4, curve: "lin" },
+      // Where along the string it is plucked: 0.5 is the middle, where the even harmonics are not.
+      { id: "position", label: "Position", short: "Pos", min: 0.02, max: 0.5, default: 0.13, curve: "lin" },
+    ],
+    pd: "ge-string",
+  },
+  {
+    // A blown pipe with a reed, digital waveguide (as STK's Clarinet), an octave below the
+    // note. It sounds while Blow (the key gate, or an envelope) times Pressure is over what
+    // the reed needs. Runs at block~ 16, so it reaches sr / 38 (1.16 kHz).
+    type: "pipe",
+    name: "Pipe",
+    category: "oscillator",
+    width: 2,
+    height: 5,
+    layout: "rows",
+    inputs: [
+      pitchInput,
+      settingInput("tune", "Tune"),
+      settingInput("fine", "Fine tune"),
+      { id: "blow", label: "Blow", hint: "gate", precord: "gate" },
+      settingInput("pressure", "Pressure"),
+      settingInput("reed", "Reed"),
+      settingInput("noise", "Noise"),
+      settingInput("tone", "Tone"),
+    ],
+    outputs: [audioOutput],
+    params: [
+      ...tuning,
+      { id: "pressure", label: "Pressure", min: 0, max: 1.5, default: 0.75, curve: "lin" },
+      // Stiffness: a stiffer reed closes less as the pressure across it grows.
+      { id: "reed", label: "Reed", min: 0, max: 1, default: 0.5, curve: "lin" },
+      { id: "noise", label: "Noise", min: 0, max: 1, default: 0.2, curve: "lin" },
+      { id: "tone", label: "Tone", min: 0, max: 1, default: 0.3, curve: "lin" },
+    ],
+    pd: "ge-pipe",
+  },
+  {
     type: "noise",
     name: "Noise",
     category: "random",

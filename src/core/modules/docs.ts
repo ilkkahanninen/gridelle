@@ -12,6 +12,8 @@ export const MODULE_DOCS: Record<string, string> = {
   scope: "Draws the signal patched into it.",
 
   "osc-wavetable": "Plays the cycles of a wavetable, fading between them by Position.",
+  string: "A plucked string: each note plucks it, and its In can excite it too.",
+  pipe: "A blown pipe with a reed, as a clarinet is: it sounds while Blow is on.",
 
   // Sequence
   clock: "A steady tick at a tempo.",

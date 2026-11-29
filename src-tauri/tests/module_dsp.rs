@@ -486,6 +486,222 @@ fn aux_gates(pd: &mut Pd, dir: &Path) {
     });
 }
 
+// --- waveguides ---------------------------------------------------------------------------
+
+/// The fundamental of a periodic signal, from the peak of its autocorrelation within 10 % of
+/// `near` Hz, between lags by a parabola: in Hz.
+fn pitch_of(signal: &[f32], near: f32) -> f32 {
+    let lag = SAMPLE_RATE / near;
+    let (low, high) = ((lag * 0.9) as usize, (lag * 1.1).ceil() as usize + 1);
+    let n = signal.len() - high;
+    let r = |l: usize| -> f64 { (0..n).map(|i| signal[i] as f64 * signal[i + l] as f64).sum() };
+    let scores: Vec<f64> = (low..=high).map(r).collect();
+    let best = (1..scores.len() - 1).max_by(|&a, &b| scores[a].partial_cmp(&scores[b]).unwrap()).unwrap();
+    let (a, b, c) = (scores[best - 1], scores[best], scores[best + 1]);
+    let shift = 0.5 * (a - c) / (a - 2.0 * b + c);
+    SAMPLE_RATE / (low as f64 + best as f64 + shift) as f32
+}
+
+fn cents(heard: f32, wanted: f32) -> f32 {
+    1200.0 * (heard / wanted).log2()
+}
+
+/// The String `t1` at the note `t-pitch`, its setting inputs fed 1, Pluck from `t-pluck`,
+/// Velocity from `t-velocity` (1) and In from `t-in`, into the left channel.
+fn with_string<T>(pd: &mut Pd, dir: &Path, measure: impl FnOnce(&mut Pd) -> T) -> T {
+    let boxes = [
+        "r t-pitch", "sig~ 60", "sig~ 1", "r t-pluck", "sig~ 0", "r t-velocity", "sig~ 1", "r t-in", "sig~ 0", "ge-string t1", "dac~ 1",
+        "r t-in6", "sig~ 1",
+    ];
+    // Decay's input has a [sig~] of its own (t-in6); the other setting inputs share one.
+    let connections = [
+        [0, 0, 1, 0], [1, 0, 9, 0], [2, 0, 9, 1], [2, 0, 9, 2], [3, 0, 4, 0], [4, 0, 9, 3], [5, 0, 6, 0], [6, 0, 9, 4],
+        [7, 0, 8, 0], [8, 0, 9, 5], [11, 0, 12, 0], [12, 0, 9, 6], [2, 0, 9, 7], [2, 0, 9, 8], [9, 0, 10, 0],
+    ];
+    with_patch(pd, dir, &boxes, &connections, |pd| {
+        set(pd, &[("tune", 0.0), ("fine", 0.0), ("decay", 2.0), ("damping", 0.0), ("position", 0.13)]);
+        render(pd, 0.1);
+        measure(pd)
+    })
+}
+
+/// Pluck: Pluck up, and the sound from then on for `seconds`. The settings' ramps (20 ms)
+/// and the damping filter (worked out every 10 ms) are given time to arrive first.
+fn pluck(pd: &mut Pd, seconds: f32) -> Vec<f32> {
+    pd.send_float("t-pluck", 0.0);
+    render(pd, 0.05);
+    pd.send_float("t-pluck", 1.0);
+    render(pd, seconds).0
+}
+
+/// The level of harmonic `k` of `hz` in `signal` from `from` for `length` seconds.
+fn harmonic_at(signal: &[f32], hz: f32, k: f32, from: f32, length: f32) -> f32 {
+    let (a, b) = ((from * SAMPLE_RATE) as usize, ((from + length) * SAMPLE_RATE) as usize);
+    windowed_amplitude_at(&signal[a..b], hz * k)
+}
+
+/// The String: in tune at any damping, its fundamental dying 60 dB in Decay, the higher
+/// partials sooner with Damping, the even ones gone when plucked in the middle; silent until
+/// plucked, rung by its In, never growing, and held at its top note above it.
+fn string(pd: &mut Pd, dir: &Path) {
+    let mut worst = 0.0f32;
+    for damping in [0.0, 0.6] {
+        for note in [48.0, 60.0, 72.0, 84.0, 96.0] {
+            let wave = with_string(pd, dir, |pd| {
+                set(pd, &[("damping", damping)]);
+                pd.send_float("t-pitch", note);
+                pluck(pd, 0.5)
+            });
+            let wanted = note_hz(note - OCTAVE);
+            let off = cents(pitch_of(&wave[4410..], wanted), wanted);
+            assert!(off.abs() < 3.0, "string at note {note}, damping {damping}: {off:.2} cents out");
+            worst = worst.max(off.abs());
+        }
+    }
+    let hz = note_hz(60.0 - OCTAVE);
+    // A full pluck (Velocity 1) peaks near a half, low or high.
+    for note in [36.0, 60.0, 84.0] {
+        let level = with_string(pd, dir, |pd| {
+            pd.send_float("t-pitch", note);
+            peak(&pluck(pd, 0.3))
+        });
+        assert!((0.3..0.8).contains(&level), "a full pluck at note {note} peaks near a half: {level}");
+    }
+    // Each on a string of its own, with nothing of the one before still ringing.
+    let (rest, plain) = with_string(pd, dir, |pd| (render(pd, 0.2).0, pluck(pd, 1.5)));
+    let damped = with_string(pd, dir, |pd| {
+        set(pd, &[("damping", 0.6)]);
+        pluck(pd, 1.5)
+    });
+    let middle = with_string(pd, dir, |pd| {
+        set(pd, &[("position", 0.5)]);
+        pluck(pd, 0.5)
+    });
+    assert!(rest.iter().all(|v| *v == 0.0), "a string nobody plucks is silent");
+    // Decay 2 s: from 0.2 s to 1.2 s the fundamental falls 30 dB.
+    let fall = |wave: &[f32], k: f32| db(harmonic_at(wave, hz, k, 0.2, 0.1)) - db(harmonic_at(wave, hz, k, 1.2, 0.1));
+    let t60 = 60.0 / fall(&plain, 1.0);
+    close(t60, 2.0, 0.1, "the fundamental dies 60 dB in Decay");
+    let (first, fifth) = (fall(&damped, 1.0), fall(&damped, 5.0));
+    assert!(fifth > first + 6.0, "with damping the 5th harmonic dies sooner: {fifth:.1} dB against {first:.1}");
+    let level = |k: f32| db(harmonic_at(&middle, hz, k, 0.05, 0.2));
+    let (one, two, three) = (level(1.0), level(2.0), level(3.0));
+    assert!(two < one - 30.0 && two < three - 30.0, "plucked in the middle, no 2nd harmonic: {one:.1} {two:.1} {three:.1} dB");
+    println!(
+        "ge-string: within {worst:.2} cents at notes 48-96; T60 {t60:.3} s at Decay 2; damped, the fundamental falls {first:.1} dB a second and the 5th {fifth:.1}; plucked in the middle, harmonics 1-3 at {one:.1} {two:.1} {three:.1} dB"
+    );
+
+    // Rung from In, with nothing plucked: a short push rings at the note.
+    let rung = with_string(pd, dir, |pd| {
+        pd.send_float("t-velocity", 0.0);
+        pd.send_float("t-in", 1.0);
+        render(pd, 0.002);
+        pd.send_float("t-in", 0.0);
+        render(pd, 0.5).0
+    });
+    close(cents(pitch_of(&rung[4410..], hz), hz), 0.0, 3.0, "a string rung from In rings at the note");
+    // Never growing, at the longest Decay and any Damping, plucked again and again.
+    for damping in [0.0, 0.5, 1.0] {
+        let loudest = with_string(pd, dir, |pd| {
+            set(pd, &[("decay", 20.0), ("damping", damping)]);
+            (0..4).map(|_| peak(&pluck(pd, 0.5))).fold(0.0f32, f32::max)
+        });
+        assert!(loudest < 4.0, "a string at Decay 20 s, damping {damping}, stays bounded: {loudest}");
+    }
+    // Above its top it plays its top, sr / 19.
+    let top = with_string(pd, dir, |pd| {
+        pd.send_float("t-pitch", 120.0);
+        pluck(pd, 0.3)
+    });
+    let highest = SAMPLE_RATE / 19.0;
+    close(cents(pitch_of(&top[2205..], highest), highest), 0.0, 5.0, "a string above its top plays its top");
+    assert!(peak(&top) < 4.0, "and stays bounded");
+
+    // Decay is its knob times its input, sample for sample (rung from In, not the noisy pluck).
+    let ring = |pd: &mut Pd, knob: f32, input: f32| {
+        with_string(pd, dir, |pd| {
+            set(pd, &[("decay", knob)]);
+            pd.send_float("t-in6", input);
+            pd.send_float("t-velocity", 0.0);
+            render(pd, 0.05);
+            pd.send_float("t-in", 1.0);
+            render(pd, 0.002);
+            pd.send_float("t-in", 0.0);
+            render(pd, 0.3).0
+        })
+    };
+    assert_eq!(ring(pd, 2.0, 0.25), ring(pd, 0.5, 1.0), "Decay is its knob times its input");
+}
+
+/// The Pipe `t1` at the note `t-pitch`, its setting inputs fed 1 and Blow from `t-blow`.
+fn with_pipe<T>(pd: &mut Pd, dir: &Path, measure: impl FnOnce(&mut Pd) -> T) -> T {
+    let boxes = ["r t-pitch", "sig~ 60", "sig~ 1", "r t-blow", "sig~ 0", "ge-pipe t1", "dac~ 1", "r t-in6", "sig~ 1"];
+    let connections = [
+        [0, 0, 1, 0], [1, 0, 5, 0], [2, 0, 5, 1], [2, 0, 5, 2], [3, 0, 4, 0], [4, 0, 5, 3], [2, 0, 5, 4], [2, 0, 5, 5], [2, 0, 5, 6],
+        [7, 0, 8, 0], [8, 0, 5, 7], [5, 0, 6, 0],
+    ];
+    with_patch(pd, dir, &boxes, &connections, |pd| {
+        set(pd, &[("tune", 0.0), ("fine", 0.0), ("pressure", 0.75), ("reed", 0.5), ("noise", 0.0), ("tone", 0.3)]);
+        measure(pd)
+    })
+}
+
+/// The Pipe: blown, it sounds at the note, with its odd harmonics; too softly, not at all;
+/// it stops when the breath does, and nothing it is set to makes it grow.
+fn pipe(pd: &mut Pd, dir: &Path) {
+    let mut report = Vec::new();
+    let mut worst = 0.0f32;
+    for note in [48.0, 60.0, 72.0, 84.0] {
+        let wave = with_pipe(pd, dir, |pd| {
+            pd.send_float("t-pitch", note);
+            pd.send_float("t-blow", 1.0);
+            render(pd, 1.0).0
+        });
+        let hz = note_hz(note - OCTAVE);
+        let steady = &wave[22050..];
+        assert!(rms(steady) > 0.05, "a pipe blown at note {note} sounds: rms {}", rms(steady));
+        let off = cents(pitch_of(steady, hz), hz);
+        let (second, third) = (windowed_amplitude_at(steady, 2.0 * hz), windowed_amplitude_at(steady, 3.0 * hz));
+        report.push(format!("note {note}: {off:+.1} ct, rms {:.3}, 2nd {:.1} dB under the 3rd", rms(steady), db(third) - db(second)));
+        worst = worst.max(off.abs());
+        assert!(db(third) > db(second) + 10.0, "a pipe's odd harmonics are stronger: 3rd {:.1}, 2nd {:.1} dB", db(third), db(second));
+        assert!(off.abs() < 10.0, "a pipe at note {note} is in tune: {off:.1} cents");
+    }
+    println!("ge-pipe: {}", report.join("; "));
+
+    let (soft, stopped) = with_pipe(pd, dir, |pd| {
+        set(pd, &[("pressure", 0.1)]);
+        pd.send_float("t-blow", 1.0);
+        let soft = render(pd, 0.5).0;
+        set(pd, &[("pressure", 0.75)]);
+        render(pd, 0.5);
+        pd.send_float("t-blow", 0.0);
+        render(pd, 0.1);
+        (soft, render(pd, 0.1).0)
+    });
+    assert!(rms(&soft[11025..]) < 0.005, "too little breath does not set the reed going: rms {}", rms(&soft[11025..]));
+    assert!(peak(&stopped) < 0.001, "a pipe stops once the breath does: peak {}", peak(&stopped));
+    for (reed, tone, pressure) in [(0.0, 0.0, 1.5), (1.0, 1.0, 1.5), (0.0, 1.0, 0.4), (1.0, 0.0, 1.0)] {
+        let loudest = with_pipe(pd, dir, |pd| {
+            set(pd, &[("reed", reed), ("tone", tone), ("pressure", pressure), ("noise", 1.0)]);
+            pd.send_float("t-blow", 1.0);
+            peak(&render(pd, 1.0).0)
+        });
+        assert!(loudest < 3.0, "a pipe at reed {reed}, tone {tone}, pressure {pressure} stays bounded: {loudest}");
+    }
+    // Tone is its knob times its input, sample for sample (no noise).
+    let blown = |pd: &mut Pd, knob: f32, input: f32| {
+        with_pipe(pd, dir, |pd| {
+            set(pd, &[("tone", knob)]);
+            pd.send_float("t-in6", input);
+            pd.send_float("t-blow", 1.0);
+            render(pd, 0.5).0
+        })
+    };
+    assert_eq!(blown(pd, 0.6, 0.5), blown(pd, 0.3, 1.0), "Tone is its knob times its input");
+    println!("ge-pipe: within {worst:.1} cents; silent under the reed's threshold and once the breath stops; bounded");
+}
+
 fn noise(pd: &mut Pd, dir: &Path) {
     with_patch(pd, dir, &["ge-noise t1", "dac~ 1"], &[[0, 0, 1, 0]], |pd| {
         let (hiss, _) = settled(pd, 1.0);
@@ -2869,6 +3085,8 @@ fn modules_do_what_they_are_designed_to() {
     saw_aliasing(&mut pd, &dir);
     hard_sync(&mut pd, &dir);
     aux_gates(&mut pd, &dir);
+    string(&mut pd, &dir);
+    pipe(&mut pd, &dir);
     noise(&mut pd, &dir);
     filters(&mut pd, &dir);
     clips_and_folder(&mut pd, &dir);

@@ -229,6 +229,37 @@
     "args": "0"
   },
   {
+    "type": "string",
+    "pd": "ge-string",
+    "inlets": [
+      "main",
+      1,
+      1,
+      "main",
+      "main",
+      "main",
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "pipe",
+    "pd": "ge-pipe",
+    "inlets": [
+      "main",
+      1,
+      1,
+      "main",
+      1,
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
     "type": "noise",
     "pd": "ge-noise",
     "inlets": [],

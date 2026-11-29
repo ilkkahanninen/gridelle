@@ -20,6 +20,8 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   "osc-saw": "vco sawtooth",
   "osc-pulse": "vco square pwm",
   "osc-wavetable": "vco wavetable",
+  string: "waveguide karplus strong pluck guitar harp physical",
+  pipe: "waveguide clarinet reed wind woodwind breath physical",
   noise: "white",
   "sample-player": "sampler one-shot",
   "sample-head": "scrub",

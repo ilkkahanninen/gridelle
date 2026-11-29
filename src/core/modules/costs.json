@@ -62,6 +62,7 @@
     "osc-tri:sync": 1.45,
     "osc-wavetable": 1.85,
     "osc-wavetable:sync": 3.25,
+    "pipe": 2.6,
     "pitch-glide": 0.31,
     "pitch-quantize": 0.37,
     "pitch-transpose": 0.2,
@@ -78,6 +79,7 @@
     "shaper-hard": 0.25,
     "shaper-rectify": 0.38,
     "shaper-soft": 0.78,
+    "string": 3.39,
     "tape-head": 0.75
   },
   "reference": "osc-saw"
