@@ -61,7 +61,7 @@ export const basicSynth: PatchDocument = voiced({
     { from: { module: "ge5", port: "out" }, to: { module: "ge2", port: "mod" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge6", port: "out" }, to: { module: "ge3", port: "cv" } },
-    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "left" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
   ],
   pages: [
     {
@@ -91,6 +91,7 @@ export const sharedFilter: PatchDocument = voiced({
     { id: "ge3", type: "env-adsr", x: 0, y: 4, params: { release: 400 } },
     { id: "ge4", type: "amp", x: 3, y: 0, params: { level: 0.5 } },
     { id: "ge5", type: "amp", x: 3, y: 2, params: { level: 0.5 } },
+    { id: "ge11", type: "mixer", x: 4, y: 0, params: {} },
     { id: "ge8", type: "filter-lp", x: 6, y: 0, params: { cutoff: 2500 } },
     { id: "ge9", type: "audio-out", x: 8, y: 0, params: {} },
     // After the voices, so there is one delay for all of them.
@@ -101,13 +102,41 @@ export const sharedFilter: PatchDocument = voiced({
     { from: { module: "ge2", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "cv" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge5", port: "cv" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge8", port: "in" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge11", port: "in1" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge11", port: "in2" } },
+    { from: { module: "ge11", port: "out" }, to: { module: "ge8", port: "in" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge10", port: "in" } },
-    { from: { module: "ge10", port: "out" }, to: { module: "ge9", port: "left" } },
-    { from: { module: "ge5", port: "out" }, to: { module: "ge9", port: "right" } },
+    { from: { module: "ge10", port: "out" }, to: { module: "ge9", port: "in" } },
   ],
   pages: [],
 }, ["ge8", "ge9", "ge10"]);
+
+/**
+ * Stereo where it flows: a voice's saw into one Reverb for all voices, whose two sides go on
+ * through a Low-pass that therefore runs twice, left and right.
+ */
+export const stereoChain: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Stereo Chain",
+  voices: 3,
+  stereo: true,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { release: 100 } },
+    { id: "ge4", type: "fx-reverb", x: 4, y: 0, params: { decay: 0.4, mix: 0.5 } },
+    { id: "ge5", type: "filter-lp", x: 6, y: 0, params: { cutoff: 3000 } },
+    { id: "ge6", type: "audio-out", x: 8, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
+  ],
+  pages: [],
+}, ["ge4", "ge5", "ge6"]);
 
 /**
  * Every oscillator and noise into a mixer, then through each filter in turn, with the
@@ -148,7 +177,7 @@ export const sourcesAndFilters: PatchDocument = voiced({
     { from: { module: "ge9", port: "out" }, to: { module: "ge10", port: "in" } },
     { from: { module: "ge10", port: "out" }, to: { module: "ge12", port: "in" } },
     { from: { module: "ge11", port: "out" }, to: { module: "ge12", port: "cv" } },
-    { from: { module: "ge12", port: "out" }, to: { module: "ge13", port: "left" } },
+    { from: { module: "ge12", port: "out" }, to: { module: "ge13", port: "in" } },
     // Sine bends the triangle's pitch, the triangle shifts the pulse's frequency, the envelope lifts the saw's level.
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "mod" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "mod" } },
@@ -204,7 +233,7 @@ export const shapers: PatchDocument = voiced({
     { from: { module: "ge7", port: "out" }, to: { module: "ge9", port: "in" } },
     { from: { module: "ge9", port: "out" }, to: { module: "ge10", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge10", port: "mod" } },
-    { from: { module: "ge10", port: "out" }, to: { module: "ge8", port: "left" } },
+    { from: { module: "ge10", port: "out" }, to: { module: "ge8", port: "in" } },
   ],
   pages: [
     {
@@ -232,7 +261,7 @@ export const bareOscillator: PatchDocument = voiced({
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "audio-out", x: 2, y: 0, params: {} },
   ],
-  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "left" } }],
+  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } }],
   pages: [],
 }, ["ge2"]);
 
@@ -244,6 +273,7 @@ export const voiceEffects: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Voice Effects",
   voices: 4,
+  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "filter-allpass", x: 2, y: 0, params: { cutoff: 900 } },
@@ -262,10 +292,9 @@ export const voiceEffects: PatchDocument = voiced({
     { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
     { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
-    { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "left" } },
-    { from: { module: "ge6", port: "right" }, to: { module: "ge9", port: "in1" } },
+    { from: { module: "ge6", port: "out" }, to: { module: "ge9", port: "in1" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge9", port: "in2" } },
-    { from: { module: "ge9", port: "out" }, to: { module: "ge7", port: "right" } },
+    { from: { module: "ge9", port: "out" }, to: { module: "ge7", port: "in" } },
   ],
   pages: [],
 }, ["ge7"]);
@@ -279,6 +308,7 @@ export const flavours: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Flavours",
   voices: 2,
+  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "filter-ladder", x: 2, y: 0, params: { cutoff: 2000, res: 0.3, mod: 12 } },
@@ -305,8 +335,7 @@ export const flavours: PatchDocument = voiced({
     { from: { module: "ge6", port: "out" }, to: { module: "ge8", port: "in" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge9", port: "in" } },
     { from: { module: "ge9", port: "out" }, to: { module: "ge10", port: "in" } },
-    { from: { module: "ge10", port: "out" }, to: { module: "ge11", port: "left" } },
-    { from: { module: "ge10", port: "right" }, to: { module: "ge11", port: "right" } },
+    { from: { module: "ge10", port: "out" }, to: { module: "ge11", port: "in" } },
     { from: { module: "ge12", port: "out" }, to: { module: "ge13", port: "in" } },
     { from: { module: "ge13", port: "out" }, to: { module: "ge2", port: "mod" } },
     { from: { module: "ge1", port: "out" }, to: { module: "ge14", port: "in" } },
@@ -323,6 +352,7 @@ export const audioInput: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Audio Input",
   voices: 2,
+  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
@@ -338,8 +368,7 @@ export const audioInput: PatchDocument = voiced({
     { from: { module: "ge2", port: "out" }, to: { module: "ge6", port: "in1" } },
     { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in2" } },
-    { from: { module: "ge4", port: "right" }, to: { module: "ge6", port: "in3" } },
-    { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "left" } },
+    { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "in" } },
   ],
   pages: [],
 }, ["ge4", "ge5", "ge6", "ge7"]);
@@ -374,7 +403,7 @@ export const pitches: PatchDocument = voiced({
     { from: { module: "ge1", port: "gate" }, to: { module: "ge8", port: "gate" } },
     { from: { module: "ge1", port: "velocity" }, to: { module: "ge8", port: "sustain" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge7", port: "cv" } },
-    { from: { module: "ge7", port: "out" }, to: { module: "ge9", port: "left" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge9", port: "in" } },
   ],
   pages: [],
 }, ["ge9"]);
@@ -420,7 +449,7 @@ export const mathAndLogic: PatchDocument = voiced({
     { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "b" } },
     { from: { module: "ge4", port: "out" }, to: { module: "ge7", port: "in" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge7", port: "cv" } },
-    { from: { module: "ge7", port: "out" }, to: { module: "ge9", port: "left" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge9", port: "in" } },
     { from: { module: "ge11", port: "out" }, to: { module: "ge12", port: "a" } },
     { from: { module: "ge6", port: "uni" }, to: { module: "ge12", port: "b" } },
     { from: { module: "ge12", port: "out" }, to: { module: "ge13", port: "a" } },
@@ -462,7 +491,7 @@ export const scoped: PatchDocument = voiced({
   cables: [
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
-    { from: { module: "ge2", port: "out" }, to: { module: "ge5", port: "left" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge1", port: "out" }, to: { module: "ge6", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge7", port: "in" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge8", port: "in" } },
@@ -497,7 +526,7 @@ export const sampler: PatchDocument = voiced({
     { from: { module: "ge3", port: "out" }, to: { module: "ge8", port: "in" } },
     { from: { module: "ge1", port: "playing" }, to: { module: "ge8", port: "cv" } },
     { from: { module: "ge8", port: "out" }, to: { module: "ge4", port: "in2" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [],
   samples: [
@@ -531,7 +560,7 @@ export const looper: PatchDocument = voiced({
     { from: { module: "ge4", port: "gate" }, to: { module: "ge6", port: "record" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge7", port: "in1" } },
     { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "in2" } },
-    { from: { module: "ge7", port: "out" }, to: { module: "ge8", port: "left" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge8", port: "in" } },
   ],
   pages: [],
   samples: [{ kind: "tape", seconds: 0.5 }],
@@ -566,7 +595,7 @@ export const tapeEcho: PatchDocument = voiced({
     { from: { module: "ge8", port: "out" }, to: { module: "ge9", port: "in" } },
     { from: { module: "ge9", port: "out" }, to: { module: "ge5", port: "in2" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
-    { from: { module: "ge5", port: "out" }, to: { module: "ge10", port: "left" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge10", port: "in" } },
   ],
   pages: [],
   samples: [null, { kind: "tape", seconds: 1 }],
@@ -580,13 +609,13 @@ export const grains: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Grains",
   voices: 3,
+  stereo: true,
   modules: [
     { id: "ge1", type: "sample-grains", x: 0, y: 0, params: { sample: 0, scatter: 0.4, size: 60, density: 30, width: 1 } },
     { id: "ge4", type: "audio-out", x: 3, y: 0, params: { level: 1 } },
   ],
   cables: [
-    { from: { module: "ge1", port: "out" }, to: { module: "ge4", port: "left" } },
-    { from: { module: "ge1", port: "right" }, to: { module: "ge4", port: "right" } },
+    { from: { module: "ge1", port: "out" }, to: { module: "ge4", port: "in" } },
   ],
   pages: [],
   samples: [{ kind: "file", path: "tests/golden/grains/ge-sample-a.wav", name: "tone.wav", frames: 11025, sampleRate: 44100 }],
@@ -619,7 +648,7 @@ export const sequence: PatchDocument = voiced({
     { from: { module: "ge6", port: "out" }, to: { module: "ge5", port: "cv" } },
     // The step moves the filter too, a little.
     { from: { module: "ge2", port: "value" }, to: { module: "ge4", port: "mod" } },
-    { from: { module: "ge5", port: "out" }, to: { module: "ge7", port: "left" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge7", port: "in" } },
   ],
   pages: [
     {
@@ -655,7 +684,7 @@ export const envelopes: PatchDocument = voiced({
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge4", port: "out" }, to: { module: "ge2", port: "mod" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge3", port: "cv" } },
-    { from: { module: "ge3", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [],
 }, ["ge6"]);
@@ -668,6 +697,7 @@ export const dynamics: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Dynamics",
   voices: 4,
+  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
@@ -681,8 +711,7 @@ export const dynamics: PatchDocument = voiced({
     { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
-    { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "left" } },
-    { from: { module: "ge6", port: "right" }, to: { module: "ge7", port: "right" } },
+    { from: { module: "ge6", port: "out" }, to: { module: "ge7", port: "in" } },
   ],
   pages: [],
 }, ["ge5", "ge6", "ge7"]);
@@ -711,7 +740,7 @@ export const wavetable: PatchDocument = voiced({
     { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge1", port: "scan" } },
     { from: { module: "ge6", port: "out" }, to: { module: "ge2", port: "scan" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge7", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge7", port: "in" } },
   ],
   pages: [
     {
@@ -748,7 +777,7 @@ export const sharedLfo: PatchDocument = {
     { from: { module: "ge4", port: "out" }, to: { module: "ge3", port: "cv" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge1", port: "uni" }, to: { module: "ge5", port: "cv" } },
-    { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [],
 };
@@ -765,7 +794,7 @@ export const pluckedString: PatchDocument = voiced({
     { id: "ge1", type: "string", x: 0, y: 0, params: { decay: 0.8, damping: 0.4, position: 0.13 } },
     { id: "ge2", type: "audio-out", x: 2, y: 0, params: {} },
   ],
-  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "left" } }],
+  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } }],
   pages: [],
 }, ["ge2"]);
 
@@ -781,7 +810,7 @@ export const blownPipe: PatchDocument = voiced({
     { id: "ge1", type: "pipe", x: 0, y: 0, params: {} },
     { id: "ge2", type: "audio-out", x: 2, y: 0, params: {} },
   ],
-  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "left" } }],
+  cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } }],
   pages: [],
 }, ["ge2"]);
 
@@ -806,7 +835,7 @@ export const bypass: PatchDocument = voiced({
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge3", port: "cv" } },
-    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "left" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
     { from: { module: "ge6", port: "out" }, to: { module: "ge1", port: "fine" } },
   ],
   pages: [{ name: "Tone", knobs: [{ module: "ge2", param: "cutoff" }, { module: "ge1", param: "tune" }, null, null] }],
@@ -831,7 +860,7 @@ export const eqTone: PatchDocument = voiced({
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "in" } },
   ],
   pages: [],
 }, ["ge4", "ge5"]);
@@ -858,7 +887,7 @@ export const auxOctave: PatchDocument = voiced({
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "pitch" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [{ name: "Tone", knobs: [{ module: "ge3", param: "tune" }, null, null, null] }],
 }, ["ge1", "ge6"]);
@@ -883,7 +912,7 @@ export const hardSync: PatchDocument = voiced({
     { from: { module: "ge5", port: "out" }, to: { module: "ge2", port: "tune" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge3", port: "cv" } },
-    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "left" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
   ],
   pages: [],
 }, ["ge4"]);
@@ -911,7 +940,7 @@ export const macroKnob: PatchDocument = voiced({
     { from: { module: "ge1", port: "out" }, to: { module: "ge3", port: "res" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [{ name: "Macro", knobs: [{ module: "ge1", param: "value" }, null, null, null] }],
 }, ["ge1", "ge6"]);
@@ -936,7 +965,7 @@ export const arpeggio: PatchDocument = {
     { from: { module: "ge1", port: "notes" }, to: { module: "voices", port: "notes" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge4", port: "out" }, to: { module: "ge3", port: "cv" } },
-    { from: { module: "ge3", port: "out" }, to: { module: "ge5", port: "left" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge5", port: "in" } },
   ],
   pages: [
     {
@@ -975,7 +1004,7 @@ export const monoLead: PatchDocument = {
     { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge4", port: "in" } },
     { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
-    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "left" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "in" } },
   ],
   pages: [
     {
@@ -1008,7 +1037,7 @@ export const newPatch: PatchDocument = voiced({
   cables: [
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
-    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "left" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
   ],
   pages: [],
 }, ["ge4"]);
@@ -1016,6 +1045,7 @@ export const newPatch: PatchDocument = voiced({
 export const fixtures = {
   "basic-synth": basicSynth,
   "shared-filter": sharedFilter,
+  "stereo-chain": stereoChain,
   "sources-and-filters": sourcesAndFilters,
   shapers,
   "bare-oscillator": bareOscillator,

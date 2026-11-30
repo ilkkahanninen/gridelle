@@ -61,7 +61,10 @@
 #X obj 260 650 dbtorms~;
 #X obj 30 650 *~;
 #X obj 30 690 outlet~;
-#X text 420 560 Inlets: in - sidechain - threshold - ratio - attack - release - gain. The sidechain's peaks are held and let go in Release (ge-peak) - then reached in Attack by a low-pass. The level in dB over Threshold - times 1 - 1 / Ratio - is how many dB the input is turned down - after Gain is added.;
+#X text 420 560 Inlets: in left - in right - sidechain - threshold - ratio - attack - release - gain. The sidechain's peaks are held and let go in Release (ge-peak) - then reached in Attack by a low-pass. The level in dB over Threshold - times 1 - 1 / Ratio - is how many dB both sides are turned down - after Gain is added. Sidechain is normalled from the two sides mixed - so one gain moves them together and the image stays put.;
+#X obj 70 20 inlet~;
+#X obj 160 650 *~;
+#X obj 160 690 outlet~;
 #X connect 7 0 8 0;
 #X connect 8 0 9 0;
 #X connect 9 0 10 0;
@@ -126,3 +129,6 @@
 #X connect 0 0 60 0;
 #X connect 59 0 60 1;
 #X connect 60 0 61 0;
+#X connect 63 0 64 0;
+#X connect 59 0 64 1;
+#X connect 64 0 65 0;

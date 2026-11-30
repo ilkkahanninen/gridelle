@@ -263,6 +263,30 @@ function VoiceSettings() {
   );
 }
 
+/**
+ * Mono or stereo, for the whole patch. In stereo what a stereo output reaches runs twice,
+ * left and right; in mono a stereo output gives its left.
+ */
+function ChannelSettings() {
+  const stereo = useEditor((s) => !!s.doc.stereo);
+  const apply = useEditor((s) => s.apply);
+  return (
+    <section>
+      <h3>Output</h3>
+      <div
+        className="inspector-param inspector-choice"
+        title="Stereo: what a Reverb, Chorus, Room, Hall, Grains or Audio In feeds runs twice, left and right. Mono: only their left goes on."
+      >
+        <label htmlFor="patch-channels">Channels</label>
+        <select id="patch-channels" value={stereo ? "stereo" : "mono"} onChange={(e) => apply((doc) => ops.setStereo(doc, e.target.value === "stereo"))}>
+          <option value="mono">Mono</option>
+          <option value="stereo">Stereo</option>
+        </select>
+      </div>
+    </section>
+  );
+}
+
 /** A unison group: what it does, and how many copies it runs. */
 function GroupInspector({ group }: { group: UnisonGroup }) {
   const apply = useEditor((s) => s.apply);
@@ -311,6 +335,7 @@ function PatchInspector() {
         />
       </header>
       <VoiceSettings />
+      <ChannelSettings />
 
       {diagnostics.length > 0 && (
         <section>

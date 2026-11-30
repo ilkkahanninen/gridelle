@@ -231,11 +231,13 @@ const calculator = (
   pd: `ge-${type}`,
 });
 
-/** A left and a right output. The first is `out`, as on every module with one output. */
-const stereoOutputs: PortDef[] = [
-  { id: "out", label: "Left", hint: "audio" },
-  { id: "right", label: "Right", hint: "audio" },
-];
+/**
+ * One output for both channels (`PortDef.stereo`): the abstraction's left and right outlets.
+ * In a mono patch it gives its left.
+ */
+const stereoOutputs: PortDef[] = [{ id: "out", label: "Out", hint: "audio", stereo: true }];
+/** One input for both channels: a mono signal reaches both. */
+const stereoInput: PortDef = { id: "in", label: "In", hint: "audio", stereo: true };
 
 /** An effect: its settings in the order of their rows, each with an input of its own. */
 const effect = (type: string, name: string, params: ParamDef[], outputs: PortDef[] = [audioOutput]): ModuleDef => {
@@ -297,17 +299,12 @@ const DEFS: ModuleDef[] = [
     width: 1,
     height: 2,
     layout: "rows",
-    inputs: [
-      { id: "left", label: "Left", hint: "audio" },
-      { id: "right", label: "Right", hint: "audio" },
-      settingInput("level", "Level"),
-    ],
+    inputs: [stereoInput, settingInput("level", "Level")],
     outputs: [],
     // Low enough that a four-voice chord of full-level oscillators stays under the host's clip at 1.
     params: [level("level", "Level", 1, 0.25)],
     pd: "ge-audio-out",
     place: "outside",
-    normalled: [["left", "right"]],
   },
   {
     // The Organelle's audio input. There is one for all voices, so it runs once, outside the
@@ -449,6 +446,7 @@ const DEFS: ModuleDef[] = [
       choice("mode", "Mode", ["Loop", "Once"]),
     ],
     pd: "ge-sample-recorder",
+    mono: true,
     place: "outside",
     layout: "rows",
     sample: "writes",
@@ -517,6 +515,7 @@ const DEFS: ModuleDef[] = [
       choice("range", "Range", ["Auto", ...SCOPE_RANGES.map((range) => `± ${range}`)]),
     ],
     pd: "ge-scope",
+    mono: true,
     tap: true,
   },
   oscillator("osc-sine", "Sine"),
@@ -1077,7 +1076,8 @@ const DEFS: ModuleDef[] = [
   },
   {
     // Turns its input down by what the Sidechain's level is over Threshold, less one part in
-    // Ratio. With nothing patched there the Sidechain is the input itself.
+    // Ratio. With nothing patched there the Sidechain is the input itself, its two sides
+    // mixed: one gain turns both down, so a stereo image stays where it is.
     type: "compressor",
     name: "Compressor",
     category: "level",
@@ -1085,7 +1085,7 @@ const DEFS: ModuleDef[] = [
     height: 4,
     layout: "rows",
     inputs: [
-      audioInput,
+      stereoInput,
       { id: "side", label: "Sidechain", hint: "audio" },
       settingInput("threshold", "Threshold"),
       settingInput("ratio", "Ratio"),
@@ -1093,7 +1093,7 @@ const DEFS: ModuleDef[] = [
       settingInput("release", "Release"),
       settingInput("gain", "Gain"),
     ],
-    outputs: [audioOutput],
+    outputs: stereoOutputs,
     params: [
       { id: "threshold", label: "Threshold", short: "Thresh", min: -60, max: 0, default: -18, curve: "lin", unit: "dB" },
       { id: "ratio", label: "Ratio", min: 1, max: 20, default: 4, curve: "exp" },
@@ -1114,13 +1114,7 @@ const DEFS: ModuleDef[] = [
     width: 2,
     height: 3,
     layout: "rows",
-    inputs: [
-      { id: "in", label: "Left", hint: "audio" },
-      { id: "right", label: "Right", hint: "audio" },
-      settingInput("gain", "Gain"),
-      settingInput("ceiling", "Ceiling"),
-      settingInput("release", "Release"),
-    ],
+    inputs: [stereoInput, settingInput("gain", "Gain"), settingInput("ceiling", "Ceiling"), settingInput("release", "Release")],
     outputs: stereoOutputs,
     params: [
       { id: "gain", label: "Gain", min: 0, max: 24, default: 0, curve: "lin", unit: "dB" },
@@ -1128,7 +1122,6 @@ const DEFS: ModuleDef[] = [
       { id: "release", label: "Release", min: 10, max: 2000, default: 150, curve: "exp", unit: "ms" },
     ],
     pd: "ge-limiter",
-    normalled: [["in", "right"]],
   },
   {
     // Not a module: a note on the grid. Its size comes from its text (`model/comment.ts`,

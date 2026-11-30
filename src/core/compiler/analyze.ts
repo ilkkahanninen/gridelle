@@ -1,3 +1,4 @@
+import { inletAt, inletOf, outletOf } from "../modules/ports";
 import { builtDocument } from "./built";
 import {
   KNOBS_PER_PAGE,
@@ -116,6 +117,8 @@ export interface Wire {
   inlet: number;
   /** A note connection: messages, not a signal. */
   notes?: boolean;
+  /** One half of a stereo signal mixed down into an input with one channel: (L + R) / 2 (`Cable.mix`). */
+  mix?: boolean;
 }
 
 /** An outlet or an inlet of a module, by Pd's number for it. */
@@ -314,12 +317,8 @@ export function analyze(edited: PatchDocument): Analysis {
   const wires: Wire[] = [];
   const fed = new Set<string>();
   const inputKey = (module: ModuleId, inlet: number) => `${module}:${inlet}`;
-  // The inlets of a module's inputs come after those it takes voice signals at.
-  const firstInlet = (def: ModuleDef) => def.voiceInlets?.length ?? 0;
-  const inletOf = (def: ModuleDef, port: string) => {
-    const index = def.inputs.findIndex((p) => p.id === port);
-    return index < 0 ? -1 : firstInlet(def) + index;
-  };
+  // Two cables into one input are the two halves of a stereo signal mixed down (`Cable.mix`).
+  const mixed = new Set<string>();
 
   let voiceNotes: Plug | null = null;
   const missing = (cable: (typeof doc.cables)[number]) =>
@@ -338,15 +337,16 @@ export function analyze(edited: PatchDocument): Analysis {
     if (shelf) {
       const port = shelf.findIndex((p) => p.id === cable.from.port);
       const to = byId.get(cable.to.module);
-      const inlet = to ? inletOf(to.def, cable.to.port) : -1;
-      if (port < 0 || !to || inlet < 0) {
+      const into = to ? inletOf(to.def, cable.to.port) : null;
+      if (port < 0 || !to || !into) {
         missing(cable);
         continue;
       }
+      const inlet = into.inlet;
       const voices = cable.from.module === VOICE_NOTES.module;
       const container = voices ? VOICE : cable.from.module;
-      if (to.def.inputs[inlet - firstInlet(to.def)].kind === "notes") {
-        error("bad-cable", `${called(to)}'s ${to.def.inputs[inlet - firstInlet(to.def)].label} takes notes, not a signal.`, to.instance.id);
+      if (into.port.kind === "notes") {
+        error("bad-cable", `${called(to)}'s ${into.port.label} takes notes, not a signal.`, to.instance.id);
         continue;
       }
       if (!chainOf(to.container).includes(container)) {
@@ -356,7 +356,7 @@ export function analyze(edited: PatchDocument): Analysis {
       }
       const key = inputKey(to.instance.id, inlet);
       if (fed.has(key)) {
-        error("input-in-use", `${called(to)} input "${to.def.inputs[inlet - firstInlet(to.def)].label}" has more than one cable.`, to.instance.id);
+        error("input-in-use", `${called(to)} input "${into.port.label}" has more than one cable.`, to.instance.id);
         continue;
       }
       fed.add(key);
@@ -365,8 +365,9 @@ export function analyze(edited: PatchDocument): Analysis {
       continue;
     }
     const from = byId.get(cable.from.module);
-    const outlet = from?.def.outputs.findIndex((p) => p.id === cable.from.port) ?? -1;
-    const notesOut = !!from && from.def.outputs[outlet]?.kind === "notes";
+    const out = from ? outletOf(from.def, cable.from.port) : null;
+    const outlet = out?.outlet ?? -1;
+    const notesOut = out?.port.kind === "notes";
     // Into the voices' own Notes input.
     if (isVoiceNotes(cable.to)) {
       if (!from || outlet < 0) missing(cable);
@@ -376,39 +377,39 @@ export function analyze(edited: PatchDocument): Analysis {
       continue;
     }
     const to = byId.get(cable.to.module);
-    const inlet = to ? inletOf(to.def, cable.to.port) : -1;
-    if (!from || !to || outlet < 0 || inlet < 0) {
+    const into = to ? inletOf(to.def, cable.to.port) : null;
+    if (!from || !to || outlet < 0 || !into) {
       missing(cable);
       continue;
     }
-    const notesIn = to.def.inputs[inlet - firstInlet(to.def)].kind === "notes";
+    const inlet = into.inlet;
+    const notesIn = into.port.kind === "notes";
     if (notesIn !== notesOut) {
       error(
         "bad-cable",
         notesOut
-          ? `${called(from)} sends notes to ${called(to)}'s ${to.def.inputs[inlet - firstInlet(to.def)].label}, which takes a signal.`
-          : `${called(from)} sends a signal to ${called(to)}'s ${to.def.inputs[inlet - firstInlet(to.def)].label}, which takes notes.`,
+          ? `${called(from)} sends notes to ${called(to)}'s ${into.port.label}, which takes a signal.`
+          : `${called(from)} sends a signal to ${called(to)}'s ${into.port.label}, which takes notes.`,
         to.instance.id,
       );
       continue;
     }
     const key = inputKey(to.instance.id, inlet);
-    if (fed.has(key)) {
-      error(
-        "input-in-use",
-        `${called(to)} input "${to.def.inputs[inlet - firstInlet(to.def)].label}" has more than one cable.`,
-        to.instance.id,
-      );
+    // The two halves of a stereo signal mixed down share their input.
+    const half = cable.mix === true && (!fed.has(key) || mixed.has(key));
+    if (fed.has(key) && !half) {
+      error("input-in-use", `${called(to)} input "${into.port.label}" has more than one cable.`, to.instance.id);
       continue;
     }
     fed.add(key);
-    wires.push({ from: from.instance.id, outlet, to: to.instance.id, inlet, ...(notesIn ? { notes: true } : {}) });
+    if (half) mixed.add(key);
+    wires.push({ from: from.instance.id, outlet, to: to.instance.id, inlet, ...(notesIn ? { notes: true } : {}), ...(half ? { mix: true } : {}) });
   }
   // A note input with no cable gets the keyboard's notes.
   const keyboardNotes: Plug[] = [];
   for (const { instance, def } of byId.values()) {
     def.inputs.forEach((port, index) => {
-      const inlet = firstInlet(def) + index;
+      const inlet = inletAt(def, index);
       if (port.kind === "notes" && !fed.has(inputKey(instance.id, inlet))) keyboardNotes.push({ module: instance.id, index: inlet });
     });
   }
@@ -416,8 +417,8 @@ export function analyze(edited: PatchDocument): Analysis {
   // Normalled inputs follow their partner's source when left unpatched.
   for (const { instance, def } of byId.values()) {
     for (const [fromPort, toPort] of def.normalled ?? []) {
-      const fromInlet = inletOf(def, fromPort);
-      const toInlet = inletOf(def, toPort);
+      const fromInlet = inletOf(def, fromPort)?.inlet ?? -1;
+      const toInlet = inletOf(def, toPort)?.inlet ?? -1;
       const source = wires.find((w) => w.to === instance.id && w.inlet === fromInlet);
       if (source && !fed.has(inputKey(instance.id, toInlet))) {
         fed.add(inputKey(instance.id, toInlet));
@@ -510,7 +511,7 @@ export function analyze(edited: PatchDocument): Analysis {
   for (const { instance, def } of byId.values()) {
     def.voiceInlets?.forEach((signal, inlet) => precords.push({ signal, to: instance.id, inlet }));
     def.inputs.forEach((port, index) => {
-      const inlet = firstInlet(def) + index;
+      const inlet = inletAt(def, index);
       const enabled = instance.precords?.[port.id] ?? true;
       if (port.precord && enabled && !fed.has(inputKey(instance.id, inlet))) {
         precords.push({ signal: port.precord, to: instance.id, inlet });
@@ -531,7 +532,7 @@ export function analyze(edited: PatchDocument): Analysis {
   const constants: ConstantFeed[] = [];
   for (const { instance, def } of byId.values()) {
     def.inputs.forEach((port, index) => {
-      const inlet = firstInlet(def) + index;
+      const inlet = inletAt(def, index);
       if (port.unpatched !== undefined && !fed.has(inputKey(instance.id, inlet))) {
         constants.push({ value: port.unpatched, to: instance.id, inlet });
       }
@@ -674,8 +675,20 @@ export function analyze(edited: PatchDocument): Analysis {
     pages = pages.slice(0, 1);
   }
 
+  // What is said of a right channel's copy is said of its original, once.
+  const originals = new Map(doc.modules.filter((m) => m.as).map((m) => [m.id, m.as!]));
+  const said = new Set<string>();
+  const told = diagnostics
+    .map((d) => (d.module && originals.has(d.module) ? { ...d, module: originals.get(d.module) } : d))
+    .filter((d) => {
+      const key = `${d.code} ${d.module ?? ""} ${d.message}`;
+      if (said.has(key)) return false;
+      said.add(key);
+      return true;
+    });
+
   return {
-    diagnostics,
+    diagnostics: told,
     modules: [...byId.values()],
     wires,
     voiceNotes,

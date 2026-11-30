@@ -76,13 +76,16 @@ function copiesIn(analysis: Analysis, container: string): number {
 
 /** The patch's cost on the Organelle, from its analysis. A module with no measured cost counts as nothing. */
 export function estimateFromAnalysis(analysis: Analysis): CpuEstimate {
-  const parts = analysis.modules
-    .map(({ instance, def, container, pd }): CostPart => {
-      const copies = copiesIn(analysis, container);
-      const cost = pd === def.syncPd ? (COSTS[def.type + SYNCED_COST] ?? COSTS[def.type]) : COSTS[def.type];
-      return { module: instance.id, name: moduleName(instance, def), copies, percent: copies * (cost ?? 0) * ORGANELLE_PER_SAW };
-    })
-    .sort((a, b) => b.percent - a.percent);
+  // A right channel's copy (stereo) is counted with its original, as a second copy of it.
+  const byModule = new Map<ModuleId, CostPart>();
+  for (const { instance, def, container, pd } of analysis.modules) {
+    const copies = copiesIn(analysis, container);
+    const cost = pd === def.syncPd ? (COSTS[def.type + SYNCED_COST] ?? COSTS[def.type]) : COSTS[def.type];
+    const id = instance.as ?? instance.id;
+    const part = byModule.get(id) ?? { module: id, name: moduleName(instance, def), copies: 0, percent: 0 };
+    byModule.set(id, { ...part, copies: part.copies + copies, percent: part.percent + copies * (cost ?? 0) * ORGANELLE_PER_SAW });
+  }
+  const parts = [...byModule.values()].sort((a, b) => b.percent - a.percent);
   const voices = analysis.copies * (COSTS[VOICE_COST] ?? 0) * ORGANELLE_PER_SAW;
   return { percent: ORGANELLE_BASE + voices + parts.reduce((sum, part) => sum + part.percent, 0), parts };
 }
@@ -109,14 +112,16 @@ export interface CostBenchModule {
 export function costBenchPlan(): CostBenchModule[] {
   const bench = (def: (typeof moduleDefs)[number], synced: boolean): CostBenchModule => {
     const voice = (def.voiceInlets ?? []).map(() => "main" as const);
-    const inputs = def.inputs.map((port): string | number => {
+    function feedOf(port: (typeof def.inputs)[number]): string | number {
       if (port.kind === "notes") return "control";
       if (port.unpatched !== undefined) return port.unpatched;
       if (port.id === "mod" || port.id === "pwm") return "mod";
       // Synced, an oscillator restarts at every rise of the signal fed; unsynced, nothing comes.
       if (port.id === SYNC_INPUT) return synced ? "main" : "mod";
       return "main";
-    });
+    }
+    // A stereo input is two inlets, fed alike.
+    const inputs = def.inputs.flatMap((port) => Array<string | number>(port.stereo ? 2 : 1).fill(feedOf(port)));
     // The values built in (a sample slot), then a Scope's number and voice.
     const built = def.params.filter((p) => p.argument).map((p) => String(p.default));
     const tap = def.tap ? ["0", "-1"] : [];

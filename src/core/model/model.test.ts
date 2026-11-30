@@ -720,7 +720,7 @@ describe("dropping a new module on a port", () => {
     expect(cables(doc)).toEqual([
       "ge1.out>ge7.in",
       "ge2.out>ge3.in",
-      "ge3.out>ge4.left",
+      "ge3.out>ge4.in",
       "ge5.out>ge2.mod",
       "ge6.out>ge3.cv",
       "ge7.out>ge2.in",
@@ -750,7 +750,7 @@ describe("dropping a new module on a port", () => {
 
   it("adds a branch to an output when it has no output to go in between with", () => {
     const { doc } = addModuleAtPort(chain, "audio-out", target("ge1", "out", "out"));
-    expect(cables(doc)).toEqual(["ge1.out>ge2.in", "ge1.out>ge3.left"]);
+    expect(cables(doc)).toEqual(["ge1.out>ge2.in", "ge1.out>ge3.in"]);
     expect(at(doc, "ge3")).toEqual([2, 0]);
   });
 
@@ -823,7 +823,7 @@ describe("removing a module from a chain", () => {
   it("patches what fed its first input into what its first output fed", () => {
     // The default patch without its filter: the saw goes straight into the amp.
     const doc = remove(basicSynth, "ge2");
-    expect(cables(doc)).toEqual(["ge1.out>ge3.in", "ge3.out>ge4.left", "ge6.out>ge3.cv"]);
+    expect(cables(doc)).toEqual(["ge1.out>ge3.in", "ge3.out>ge4.in", "ge6.out>ge3.cv"]);
     // The envelope that was on the filter's Mod is left with nothing to feed.
     expect(doc.modules.map((m) => m.id)).toEqual(["ge1", "ge3", "ge4", "ge5", "ge6"]);
     expect(doc.pages[0].knobs).toEqual([null, null, null, { module: "ge1", param: "tune" }]);
@@ -848,11 +848,11 @@ describe("removing a module from a chain", () => {
 
   it("looks through several removed modules in a row", () => {
     const doc = remove(basicSynth, "ge2", "ge3");
-    expect(cables(doc)).toEqual(["ge1.out>ge4.left"]);
+    expect(cables(doc)).toEqual(["ge1.out>ge4.in"]);
   });
 
   it("only removes the cables of a module at the end of a chain", () => {
-    expect(cables(remove(basicSynth, "ge1"))).toEqual(["ge2.out>ge3.in", "ge3.out>ge4.left", "ge5.out>ge2.mod", "ge6.out>ge3.cv"]);
+    expect(cables(remove(basicSynth, "ge1"))).toEqual(["ge2.out>ge3.in", "ge3.out>ge4.in", "ge5.out>ge2.mod", "ge6.out>ge3.cv"]);
     expect(cables(remove(basicSynth, "ge4"))).toEqual(["ge1.out>ge2.in", "ge2.out>ge3.in", "ge5.out>ge2.mod", "ge6.out>ge3.cv"]);
   });
 
@@ -869,7 +869,7 @@ describe("removing a module from a chain", () => {
   it("does not pass on what was patched into another input", () => {
     // Without a cable in the filter's In, the envelope on its Mod is not sent on to the amp.
     const open = disconnect(basicSynth, basicSynth.cables[0]);
-    expect(cables(remove(open, "ge2"))).toEqual(["ge3.out>ge4.left", "ge6.out>ge3.cv"]);
+    expect(cables(remove(open, "ge2"))).toEqual(["ge3.out>ge4.in", "ge6.out>ge3.cv"]);
   });
 
   it("keeps a mixer's other inputs when one of its sources is taken out of a chain", () => {

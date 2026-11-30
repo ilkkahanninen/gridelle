@@ -381,6 +381,23 @@
   background: radial-gradient(circle, var(--hint) 0 2.2px, var(--tile) 2.8px);
 }
 
+/* A stereo port, in a stereo patch: a ring within the ring, as its cable is two lines. */
+.port-stereo .port-dot {
+  position: relative;
+}
+
+.port-stereo .port-dot::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hint);
+}
+
+.port-stereo.port-cabled .port-dot::after {
+  border-color: var(--tile);
+}
+
 .port:hover .port-dot {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--hint) 35%, transparent);
 }
@@ -459,6 +476,28 @@
 .cable-selected .cable-shadow {
   stroke: var(--text);
   stroke-width: 7;
+}
+
+/* Stereo: two lines, the cable's colour either side of a dark one down its middle. */
+.cable-stereo .cable-shadow {
+  stroke-width: 7;
+}
+
+.cable-stereo .cable-line {
+  stroke-width: 5;
+}
+
+.cable-stereo:hover .cable-line {
+  stroke-width: 6;
+}
+
+.cable-gap {
+  stroke: rgb(0 0 0 / 0.7);
+  stroke-width: 1.5;
+}
+
+.cable-selected.cable-stereo .cable-shadow {
+  stroke-width: 9;
 }
 
 /* To or from a bypassed module: faint and broken, as nothing goes that way. */

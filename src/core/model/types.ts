@@ -1,5 +1,10 @@
 /** Bumped whenever the saved document shape changes incompatibly. */
-export const DOCUMENT_VERSION = 3;
+export const DOCUMENT_VERSION = 4;
+/**
+ * The oldest version a patch file can be and still open: it is brought up to date as it is
+ * read (`model/migrate.ts`). Version 3 had a right port of its own on each stereo module.
+ */
+export const OLDEST_READABLE_VERSION = 3;
 
 /**
  * Module instance id, e.g. `ge12`. It doubles as the prefix of the module's Pd
@@ -33,6 +38,12 @@ export interface ModuleInstance {
   /** A comment's text (`ModuleDef.comment`). Absent when it is empty. */
   text?: string;
   /**
+   * The right channel's copy of a module that stereo reaches, named after the module whose
+   * receivers it shares. Only in the document the compiler builds from (`compiler/stereo.ts`),
+   * never in a saved patch.
+   */
+  as?: ModuleId;
+  /**
    * Pre-cord overrides by input port id. A port with a pre-cord is fed from the
    * voice's pitch/gate/velocity when it has no cable, unless set to `false` here.
    */
@@ -48,6 +59,12 @@ export interface PortRef {
 export interface Cable {
   from: PortRef;
   to: PortRef;
+  /**
+   * One half of a stereo signal mixed down into an input with one channel, the other half
+   * being a second cable into the same input. Only in the document the compiler builds from
+   * (`compiler/stereo.ts`), never in a saved patch.
+   */
+  mix?: boolean;
 }
 
 export interface KnobAssignment {
@@ -155,6 +172,11 @@ export interface PatchDocument {
   voicing?: Voicing;
   /** The unison groups, inside the voice area or out of it, never in each other. */
   groups?: UnisonGroup[];
+  /**
+   * The patch carries stereo where it flows: a module that stereo reaches runs twice, left
+   * and right (`compiler/stereo.ts`). Absent, it is mono: a stereo output gives its left.
+   */
+  stereo?: boolean;
   /**
    * The voice area: the modules whose tiles lie inside it run once in every voice, the
    * others once for the whole patch. Its first row is its header. See `model/area.ts`.

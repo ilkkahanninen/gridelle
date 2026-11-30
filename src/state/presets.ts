@@ -1,3 +1,4 @@
+import { OLDEST_READABLE_VERSION } from "../core/model/types";
 import { create } from "zustand";
 import * as files from "../bridge/files";
 import type { PresetFile } from "../bridge/files";
@@ -21,7 +22,10 @@ const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export async function startPresets(): Promise<void> {
   try {
-    await files.seedPresets(EXAMPLE_PRESETS.map(({ name, doc }) => ({ name, contents: serializeDocument(doc) })));
+    await files.seedPresets(
+      EXAMPLE_PRESETS.map(({ name, doc }) => ({ name, contents: serializeDocument(doc) })),
+      OLDEST_READABLE_VERSION,
+    );
   } catch {
     // Listing fails for the same reason, and says why.
   }

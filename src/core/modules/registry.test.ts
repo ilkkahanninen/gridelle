@@ -50,9 +50,10 @@ describe("module registry", () => {
       // The inlets for voice signals, which are not ports, come before those of the inputs.
       // A note port is a control inlet or outlet, every other port a signal one, in the
       // order of the ports, left to right: Pd numbers them by where they are.
-      const kind = (port: PortDef) => (port.kind === "notes" ? "control" : "signal");
-      expect(actual.inlets).toEqual([...(def.voiceInlets ?? []).map(() => "signal"), ...def.inputs.map(kind)]);
-      expect(actual.outlets).toEqual(def.outputs.map(kind));
+      // A stereo port is two of them, left then right.
+      const kind = (port: PortDef) => Array<string>(port.stereo ? 2 : 1).fill(port.kind === "notes" ? "control" : "signal");
+      expect(actual.inlets).toEqual([...(def.voiceInlets ?? []).map(() => "signal"), ...def.inputs.flatMap(kind)]);
+      expect(actual.outlets).toEqual(def.outputs.flatMap(kind));
       // Two boxes at the same place would leave Pd's order to chance.
       expect(new Set(objectBoxes(text).filter((b) => /^(in|out)let~?$/.test(b.name)).map((b) => `${b.name.slice(0, 3)}:${b.x}`)).size).toBe(
         actual.inlets.length + actual.outlets.length,

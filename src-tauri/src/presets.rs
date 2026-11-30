@@ -111,18 +111,16 @@ fn version_of(text: &str) -> Option<f64> {
 /// Write the editor's own presets into `dir`, each of them once ever: the names written so
 /// far are kept in the directory, so one the user has since deleted stays deleted, and one
 /// that a later version of the editor adds is written when that version first runs. A
-/// preset of the user's that has an example's name is left as it is, unless it is of an
-/// older document version than the example, which this editor no longer opens: then the
-/// example takes its place.
-pub fn seed(dir: &Path, examples: &[Example]) -> Result<(), String> {
+/// preset of the user's that has an example's name is left as it is, unless it is of a
+/// document version older than `oldest`, the oldest this editor opens: then the example
+/// takes its place. (A file it opens is brought up to date as it is read, so the user's
+/// changes to an example are kept.)
+pub fn seed(dir: &Path, examples: &[Example], oldest: f64) -> Result<(), String> {
     let record = dir.join(SEEDED_FILE);
     let mut seeded: Vec<String> = fs::read_to_string(&record).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
     for example in examples.iter().filter(|example| seeded.contains(&example.name)) {
         let path = dir.join(format!("{}.{EXTENSION}", example.name));
-        let older = match (fs::read_to_string(&path).ok().as_deref().and_then(version_of), version_of(&example.contents)) {
-            (Some(theirs), Some(ours)) => theirs < ours,
-            _ => false,
-        };
+        let older = fs::read_to_string(&path).ok().as_deref().and_then(version_of).is_some_and(|theirs| theirs < oldest);
         if older {
             save(dir, &example.name, &example.contents, true)?;
         }
@@ -247,39 +245,43 @@ mod tests {
         let folder = Folder::new("seed");
         let first = [example("New patch", "new"), example("Basic Synth", "synth"), example("Looper", "loop")];
         // The first start: the directory is made and all of them written.
-        seed(&folder.0, &first).unwrap();
+        seed(&folder.0, &first, 3.0).unwrap();
         assert_eq!(names(&folder.0), ["Basic Synth", "Looper", "New patch"]);
         assert_eq!(fs::read_to_string(folder.0.join("Looper.gridelle")).unwrap(), "loop");
 
         // The user deletes one and rewrites another. The next start changes neither.
         delete(&folder.0, &folder.0.join("Looper.gridelle").to_string_lossy()).unwrap();
         save(&folder.0, "New patch", "my own base", true).unwrap();
-        seed(&folder.0, &first).unwrap();
+        seed(&folder.0, &first, 3.0).unwrap();
         assert_eq!(names(&folder.0), ["Basic Synth", "New patch"]);
         assert_eq!(fs::read_to_string(folder.0.join("New patch.gridelle")).unwrap(), "my own base");
 
         // A later version of the editor comes with one more: that one is written, the deleted one is not.
         let later = [first[0].clone(), first[1].clone(), first[2].clone(), example("Tape Echo", "echo")];
-        seed(&folder.0, &later).unwrap();
+        seed(&folder.0, &later, 3.0).unwrap();
         assert_eq!(names(&folder.0), ["Basic Synth", "New patch", "Tape Echo"]);
-        seed(&folder.0, &later).unwrap();
+        seed(&folder.0, &later, 3.0).unwrap();
         assert_eq!(names(&folder.0), ["Basic Synth", "New patch", "Tape Echo"]);
     }
 
     #[test]
-    fn replaces_an_example_of_an_older_document_version_and_nothing_else() {
+    fn replaces_an_example_this_editor_cannot_open_and_nothing_else() {
         let folder = Folder::new("seed-older");
-        seed(&folder.0, &[example("Basic Synth", r#"{"version": 2, "name": "old"}"#), example("Looper", r#"{"version": 2}"#)]).unwrap();
+        seed(&folder.0, &[example("Basic Synth", r#"{"version": 2, "name": "old"}"#), example("Looper", r#"{"version": 2}"#)], 3.0).unwrap();
         save(&folder.0, "Mine", r#"{"version": 2}"#, false).unwrap();
         delete(&folder.0, &folder.0.join("Looper.gridelle").to_string_lossy()).unwrap();
         let newer = [example("Basic Synth", r#"{"version": 3, "name": "new"}"#), example("Looper", r#"{"version": 3}"#)];
-        seed(&folder.0, &newer).unwrap();
+        seed(&folder.0, &newer, 3.0).unwrap();
         // The old example is replaced; the deleted one stays deleted; the user's own is theirs.
         assert_eq!(fs::read_to_string(folder.0.join("Basic Synth.gridelle")).unwrap(), r#"{"version": 3, "name": "new"}"#);
         assert_eq!(names(&folder.0), ["Basic Synth", "Mine"]);
         // One of the same version, changed by the user, is left alone.
         save(&folder.0, "Basic Synth", r#"{"version": 3, "name": "edited"}"#, true).unwrap();
-        seed(&folder.0, &newer).unwrap();
+        seed(&folder.0, &newer, 3.0).unwrap();
+        assert_eq!(fs::read_to_string(folder.0.join("Basic Synth.gridelle")).unwrap(), r#"{"version": 3, "name": "edited"}"#);
+        // So is one older than the example that this editor still opens.
+        let later = [example("Basic Synth", r#"{"version": 4, "name": "newer"}"#)];
+        seed(&folder.0, &later, 3.0).unwrap();
         assert_eq!(fs::read_to_string(folder.0.join("Basic Synth.gridelle")).unwrap(), r#"{"version": 3, "name": "edited"}"#);
     }
 
@@ -287,23 +289,23 @@ mod tests {
     fn does_not_write_over_a_preset_the_user_already_has_under_an_examples_name() {
         let folder = Folder::new("seed-own");
         save(&folder.0, "Basic Synth", "mine", false).unwrap();
-        seed(&folder.0, &[example("Basic Synth", "the example"), example("Looper", "loop")]).unwrap();
+        seed(&folder.0, &[example("Basic Synth", "the example"), example("Looper", "loop")], 3.0).unwrap();
         assert_eq!(fs::read_to_string(folder.0.join("Basic Synth.gridelle")).unwrap(), "mine");
         assert_eq!(names(&folder.0), ["Basic Synth", "Looper"]);
         // And it counts as written: deleting it does not bring the example in its place.
         delete(&folder.0, &folder.0.join("Basic Synth.gridelle").to_string_lossy()).unwrap();
-        seed(&folder.0, &[example("Basic Synth", "the example"), example("Looper", "loop")]).unwrap();
+        seed(&folder.0, &[example("Basic Synth", "the example"), example("Looper", "loop")], 3.0).unwrap();
         assert_eq!(names(&folder.0), ["Looper"]);
     }
 
     #[test]
     fn starts_again_in_a_directory_that_was_removed_and_refuses_a_bad_name() {
         let folder = Folder::new("seed-again");
-        seed(&folder.0, &[example("New patch", "new")]).unwrap();
+        seed(&folder.0, &[example("New patch", "new")], 3.0).unwrap();
         fs::remove_dir_all(&folder.0).unwrap();
-        seed(&folder.0, &[example("New patch", "new")]).unwrap();
+        seed(&folder.0, &[example("New patch", "new")], 3.0).unwrap();
         assert_eq!(names(&folder.0), ["New patch"]);
-        assert!(seed(&folder.0, &[example("../outside", "x")]).is_err());
+        assert!(seed(&folder.0, &[example("../outside", "x")], 3.0).is_err());
         assert_eq!(names(&folder.0), ["New patch"]);
     }
 

@@ -168,7 +168,7 @@ describe("compile", () => {
     const lfo = { id: "ge5", type: "lfo", x: 100, y: 10, params: {} };
     const c = (from: string, fromPort: string, to: string, toPort: string) => ({ from: { module: from, port: fromPort }, to: { module: to, port: toPort } });
     // A saw in a group of three in the voices, detuned by the group's Index; a filter after it, still in the voices.
-    const cables = [c("ge9", "index", "ge1", "fine"), c("ge1", "out", "ge3", "in"), c("ge3", "out", "ge4", "left")];
+    const cables = [c("ge9", "index", "ge1", "fine"), c("ge1", "out", "ge3", "in"), c("ge3", "out", "ge4", "in")];
     const inVoices = doc({ groups: [group(10, 10)], modules: [saw(11, 11), filter(20), out], cables });
     const errors = (patch: PatchDocument) => compile(patch, abstractionLibrary).diagnostics.filter((d) => d.severity === "error");
 
@@ -208,7 +208,7 @@ describe("compile", () => {
 
     it("passes a cable on at every edge it crosses", () => {
       // An LFO outside the voices into the saw in the group, and the saw straight to the Audio Out.
-      const deep = doc({ groups: [group(10, 10)], modules: [saw(11, 11), out, lfo], cables: [c("ge5", "out", "ge1", "mod"), c("ge1", "out", "ge4", "left")] });
+      const deep = doc({ groups: [group(10, 10)], modules: [saw(11, 11), out, lfo], cables: [c("ge5", "out", "ge1", "mod"), c("ge1", "out", "ge4", "in")] });
       expect(errors(deep)).toEqual([]);
       const { files } = compile(deep, abstractionLibrary);
       const [main, voice, copy] = [files["main.pd"], files["voice.pd"], files["ge-unison-ge9.pd"]];
@@ -291,8 +291,8 @@ describe("compile", () => {
     expect(inVoice).not.toContain("ge-filter-lp");
     expect(inMain).toContain("ge-filter-lp");
     expect(inMain).toContain("ge-audio-out");
-    // Two distinct voice outputs cross into the global section.
-    expect(inVoice.filter((n) => n === "outlet~")).toHaveLength(2);
+    // The voices' output crosses into the global section.
+    expect(inVoice.filter((n) => n === "outlet~")).toHaveLength(1);
   });
 
   it("feeds unpatched pitch and gate inputs from the voice, unless the pre-cord is off", () => {
@@ -353,9 +353,11 @@ describe("compile", () => {
       const voice = compile(fixture, abstractionLibrary).files["voice.pd"];
       const names = objectBoxes(voice).map((b) => b.name);
       const wires = [...voice.matchAll(/#X connect (\d+) (\d+) (\d+) (\d+);/g)].map((m) => m.slice(1).map(Number));
-      // Nothing is in a voice but its note handling, its modules and the values that
-      // unpatched inputs rest at: no switch, no fade, nothing that listens for silence.
-      const others = names.filter((name) => !name.startsWith("ge-") && !["inlet", "outlet~", "sig~"].includes(name));
+      // Nothing is in a voice but its note handling, its modules, the values that unpatched
+      // inputs rest at and the halving of stereo mixed down into one channel (Voice Effects'
+      // Delay, doubled by the Chorus, into its Reverb): no switch, no fade, nothing that
+      // listens for silence.
+      const others = names.filter((name) => !name.startsWith("ge-") && !["inlet", "outlet~", "sig~", "*~"].includes(name));
       expect(others, fixture.name).toEqual([]);
       // Each outlet is fed by one module, directly.
       const outlets = names.flatMap((name, box) => (name === "outlet~" ? [box] : []));
@@ -918,7 +920,7 @@ describe("diagnostics", () => {
     from: { module: from, port: fromPort },
     to: { module: to, port: toPort },
   });
-  const wired = doc({ modules: [saw, out], cables: [cable("ge1", "out", "ge2", "left")] });
+  const wired = doc({ modules: [saw, out], cables: [cable("ge1", "out", "ge2", "in")] });
 
   it("accepts a minimal wired patch", () => {
     expect(codes(wired)).toEqual([]);
@@ -935,8 +937,8 @@ describe("diagnostics", () => {
     ["bad-id", doc({ modules: [{ ...saw, id: "knob1" }] })],
     ["duplicate-id", doc({ modules: [saw, { ...out, id: "ge1" }] })],
     ["bad-cable", { ...wired, cables: [cable("ge1", "out", "ge2", "middle")] }],
-    ["bad-cable", { ...wired, cables: [cable("ge9", "out", "ge2", "left")] }],
-    ["input-in-use", { ...wired, cables: [...wired.cables, cable("ge1", "out", "ge2", "left")] }],
+    ["bad-cable", { ...wired, cables: [cable("ge9", "out", "ge2", "in")] }],
+    ["input-in-use", { ...wired, cables: [...wired.cables, cable("ge1", "out", "ge2", "in")] }],
     ["voice-count", { ...wired, voices: 0 }],
     ["voice-count", { ...wired, voices: 2.5 }],
     ["voice-count", { ...wired, voices: 17 }],
@@ -992,7 +994,7 @@ describe("diagnostics", () => {
         { id: "ge4", type: "filter-lp", x: 4, y: 0, params: {} },
         out,
       ],
-      cables: [cable("ge1", "out", "ge3", "in1"), cable("ge3", "out", "ge4", "mod"), cable("ge4", "out", "ge2", "left")],
+      cables: [cable("ge1", "out", "ge3", "in1"), cable("ge3", "out", "ge4", "mod"), cable("ge4", "out", "ge2", "in")],
     });
     const result = compile(loop, abstractionLibrary);
     expect(result.ok).toBe(false);

@@ -33,10 +33,12 @@ export const deletePreset = (path: string) => invoke<void>("preset_delete", { pa
 
 /**
  * Write the presets that come with the editor into the presets folder: each once ever, so
- * that one the user has deleted since stays deleted. Nothing happens outside the desktop app.
+ * that one the user has deleted since stays deleted. A preset under an example's name is
+ * replaced only when its document version is older than `oldest`, the oldest the editor
+ * opens. Nothing happens outside the desktop app.
  */
-export const seedPresets = (examples: { name: string; contents: string }[]): Promise<void> =>
-  isTauri() ? invoke<void>("presets_seed", { examples }) : Promise.resolve();
+export const seedPresets = (examples: { name: string; contents: string }[], oldest: number): Promise<void> =>
+  isTauri() ? invoke<void>("presets_seed", { examples, oldest }) : Promise.resolve();
 
 /** Show the folder the presets are in, in the file manager. It is made if it is not there yet. */
 export async function showPresetFolder(): Promise<void> {

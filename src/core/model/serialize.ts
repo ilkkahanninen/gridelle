@@ -1,4 +1,5 @@
-import { DOCUMENT_VERSION, KNOBS_PER_PAGE, NOTE_PRIORITIES, SAMPLE_SLOTS, type NotePriority, type PatchDocument } from "./types";
+import { migrate } from "./migrate";
+import { DOCUMENT_VERSION, OLDEST_READABLE_VERSION, KNOBS_PER_PAGE, NOTE_PRIORITIES, SAMPLE_SLOTS, type NotePriority, type PatchDocument } from "./types";
 
 /** File extension for saved patches. */
 export const FILE_EXTENSION = "gridelle";
@@ -27,7 +28,7 @@ export function parseDocument(text: string): PatchDocument {
   if (data.version > DOCUMENT_VERSION) {
     throw new Error("This patch was saved by a newer version of Gridelle.");
   }
-  if (data.version < DOCUMENT_VERSION) {
+  if (data.version < OLDEST_READABLE_VERSION) {
     throw new Error("This patch was saved by an older version of Gridelle, from before the voice area, and cannot be opened.");
   }
 
@@ -98,6 +99,7 @@ export function parseDocument(text: string): PatchDocument {
   if (
     typeof data.name !== "string" ||
     typeof data.voices !== "number" ||
+    (data.stereo !== undefined && typeof data.stereo !== "boolean") ||
     !voicingOk ||
     !areaOk ||
     !groupsOk ||
@@ -108,7 +110,7 @@ export function parseDocument(text: string): PatchDocument {
   ) {
     throw new Error("This patch file is damaged and cannot be opened.");
   }
-  return data as unknown as PatchDocument;
+  return migrate(data as unknown as PatchDocument);
 }
 
 /**

@@ -930,6 +930,17 @@ export function setVoices(doc: PatchDocument, voices: number): PatchDocument {
   return next === doc.voices ? doc : { ...doc, voices: next };
 }
 
+/**
+ * Make the patch stereo or mono (`PatchDocument.stereo`). Mono is the field's absence, so
+ * that a mono patch saves as it did before there was stereo.
+ */
+export function setStereo(doc: PatchDocument, stereo: boolean): PatchDocument {
+  if (stereo === !!doc.stereo) return doc;
+  if (stereo) return { ...doc, stereo: true };
+  const { stereo: _, ...mono } = doc;
+  return mono;
+}
+
 /** Change how the voices play notes. */
 export function setVoicing(doc: PatchDocument, change: Partial<Voicing>): PatchDocument {
   const current = voicingOf(doc);

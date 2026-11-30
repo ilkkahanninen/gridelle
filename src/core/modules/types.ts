@@ -15,6 +15,12 @@ export interface PortDef {
   /** Inputs only: fed from this voice signal while the port has no cable. */
   precord?: VoiceSignal;
   /**
+   * A stereo port: one port for the pair of channels, two inlets or outlets of the
+   * abstraction, left then right (`modules/ports.ts`). In a mono patch a stereo output gives
+   * its left channel, and a stereo input gets a mono signal on both (`compiler/stereo.ts`).
+   */
+  stereo?: boolean;
+  /**
    * Inputs only: the parameter this input belongs to. The module multiplies the two
    * (an ADSR time by its input, a mixer channel by its level), and in a `rows` layout
    * the parameter's knob sits in the input's row.
@@ -169,6 +175,11 @@ export interface ModuleDef {
    * CPU estimate. It has no ports, settings or abstraction.
    */
   comment?: boolean;
+  /**
+   * Never doubled for stereo: what reaches it is mixed down to one channel (the Recorder
+   * writes one tape, the Scope draws one picture). See `compiler/stereo.ts`.
+   */
+  mono?: boolean;
   /**
    * `rows`: the tile lists its inputs as rows, two to a grid cell under a half-cell
    * header with the name, each with its port on the left edge and, where the input has

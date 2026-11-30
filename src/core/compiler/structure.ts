@@ -20,6 +20,8 @@ export function structureKey(doc: PatchDocument): string {
   const { mode, priority, legato } = voicingOf(doc);
   return JSON.stringify([
     notesAtOnce(doc),
+    // Mono or stereo: which modules run twice, and how each cable is wired.
+    !!doc.stereo,
     [mode, mode === "mono" ? [priority, legato] : null],
     // The unison groups: their sizes, and whether they are in the voices.
     groupsOf(doc).map((g) => [g.id, g.size, groupParent(doc, g)]),

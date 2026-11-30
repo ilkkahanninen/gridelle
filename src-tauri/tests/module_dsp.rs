@@ -88,7 +88,8 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-amp" => &[Main, Setting],
         // In is the input of Level, with no rest value: no cable, no signal.
         "ge-attenuator" => &[Main],
-        "ge-compressor" => &[Main, Mod, Setting, Setting, Setting, Setting, Setting],
+        // In left, In right (the third feed), Sidechain.
+        "ge-compressor" => &[Main, Pwm, Mod, Setting, Setting, Setting, Setting, Setting],
         "ge-limiter" => &[Main, Mod, Setting, Setting, Setting],
         "ge-lfo" | "ge-clock" | "ge-env-ar" | "ge-env-ad" => &[Main, Setting, Setting],
         "ge-sequencer" => &[Main, Mod, Pwm, Setting, Setting, Setting, Setting, Setting, Setting, Setting, Setting, Setting],
@@ -2442,17 +2443,17 @@ fn compressor(pd: &mut Pd, dir: &Path) {
         }
         // Each setting's input multiplies it.
         set(pd, &[("ratio", 8.0), ("threshold", -40.0)]);
-        pd.send_float("t-in2", 0.5);
         pd.send_float("t-in3", 0.5);
+        pd.send_float("t-in4", 0.5);
         close(steady(pd, 1.0), -15.0, 0.25, "compressor: Threshold -40 x 0.5 and Ratio 8 x 0.5");
-        pd.send_float("t-in2", 1.0);
         pd.send_float("t-in3", 1.0);
+        pd.send_float("t-in4", 1.0);
         set(pd, &[("ratio", 4.0), ("threshold", -20.0), ("gain", 6.0)]);
         close(steady(pd, 1.0), -9.0, 0.25, "compressor: Gain of 6 dB after the compression");
         close(steady(pd, 0.05), db(0.05) + 6.0, 0.05, "compressor: Gain of 6 dB on what is under Threshold");
-        pd.send_float("t-in6", 0.5);
+        pd.send_float("t-in7", 0.5);
         close(steady(pd, 0.05), db(0.05) + 3.0, 0.05, "compressor: Gain 6 dB x 0.5");
-        pd.send_float("t-in6", 1.0);
+        pd.send_float("t-in7", 1.0);
         set(pd, &[("gain", 0.0), ("release", 200.0)]);
 
         // Attack: a sound that starts loud gets through at first, and is down in Attack.
@@ -2493,6 +2494,39 @@ fn compressor(pd: &mut Pd, dir: &Path) {
         let free = steady(pd, 1.0);
         close(free, 0.0, 0.01, "compressor: nothing at the Sidechain, nothing turned down");
         println!("ge-compressor: out for sines at -14 / -6 / 0 dB at 4:1, then 0 dB at 2:1, 20:1 and 1:1: {curve:.1?} dB; ducked {ducked:.1} dB by its sidechain");
+    });
+    compressor_stereo(pd, dir);
+}
+
+/// Both sides under one gain: a loud left turns a quiet right down by as much as itself,
+/// and the right on its own is compressed like the left.
+fn compressor_stereo(pd: &mut Pd, dir: &Path) {
+    // Left: a 220 Hz sine times `t-left`; right: a 330 Hz sine times `t-right`. The Sidechain
+    // is the two mixed, as the compiler normals it: (L + R) / 2.
+    let boxes = ["osc~ 220", "r t-left", "*~ 0", "osc~ 330", "r t-right", "*~ 0", "+~", "*~ 0.5"];
+    let connections = [[0, 0, 2, 0], [1, 0, 2, 1], [3, 0, 5, 0], [4, 0, 5, 1], [2, 0, 6, 0], [5, 0, 6, 1], [6, 0, 7, 0]];
+    let sides = |module: usize| (vec!["dac~ 1", "dac~ 2"], vec![[module, 0, module + 1, 0], [module, 1, module + 2, 0]]);
+    with_module(pd, dir, "ge-compressor", &boxes, &connections, [Some(2), Some(7), Some(5)], sides, |pd| {
+        // A long Release, so that the level read between peaks is the peak.
+        set(pd, &[("threshold", -20.0), ("ratio", 4.0), ("attack", 10.0), ("release", 1000.0), ("gain", 0.0)]);
+        let levels = |pd: &mut Pd, left: f32, right: f32| {
+            pd.send_float("t-left", left);
+            pd.send_float("t-right", right);
+            render(pd, 1.5);
+            let (l, r) = render(pd, 0.1);
+            (db(peak(&l)), db(peak(&r)))
+        };
+        // A quiet right alone is left as it is; with a loud left it goes down with it.
+        let (_, alone) = levels(pd, 0.0, 0.02);
+        close(alone, db(0.02), 0.05, "compressor: a quiet right alone");
+        let (left, right) = levels(pd, 1.0, 0.02);
+        let (down_left, down_right) = (left - db(1.0), right - db(0.02));
+        assert!(down_left < -5.0, "compressor: a loud left is turned down, {down_left:.1} dB");
+        close(down_right, down_left, 0.3, "compressor: the right goes down as far as the left");
+        // The other way round, the same.
+        let (left, right) = levels(pd, 0.02, 1.0);
+        close(left - db(0.02), right - db(1.0), 0.3, "compressor: the left goes down as far as a loud right");
+        println!("ge-compressor stereo: a full left turns both sides down {down_left:.1} / {down_right:.1} dB");
     });
 }
 
@@ -2983,9 +3017,9 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-math-crossfade", 2, "mix", 0.8, 0.5),
         ("ge-math-smooth", 1, "rise", 400.0, 0.25),
         ("ge-logic-compare", 1, "threshold", 1.0, 0.5),
-        ("ge-compressor", 2, "threshold", -40.0, 0.5),
-        ("ge-compressor", 3, "ratio", 8.0, 0.5),
-        ("ge-compressor", 6, "gain", 12.0, 0.5),
+        ("ge-compressor", 3, "threshold", -40.0, 0.5),
+        ("ge-compressor", 4, "ratio", 8.0, 0.5),
+        ("ge-compressor", 7, "gain", 12.0, 0.5),
         ("ge-limiter", 3, "ceiling", -12.0, 0.5),
         ("ge-clock", 1, "tempo", 240.0, 0.5),
         ("ge-clock", 2, "width", 80.0, 0.5),

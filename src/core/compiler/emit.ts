@@ -69,6 +69,8 @@ interface Contents {
   key: ContainerKey;
   patch: PdPatch;
   boxes: Map<ModuleId, Box>;
+  /** Where each module's box is. */
+  places: Map<ModuleId, Position>;
   clones: Map<ContainerKey, Box>;
   inlets: Box[];
   voiceSource: Box | null;
@@ -89,25 +91,36 @@ function addModules(
   key: ContainerKey,
   top: number,
   voice: string,
-): { boxes: Map<ModuleId, Box>; clones: Map<ContainerKey, Box>; cells: { x: number; y: number }[] } {
+): { boxes: Map<ModuleId, Box>; places: Map<ModuleId, Position>; clones: Map<ContainerKey, Box>; cells: { x: number; y: number }[] } {
   const modules = analysis.modules.filter((m) => m.container === key);
   const groups = analysis.groups.filter((g) => g.parent === key);
   const cells = [...modules.map((m) => m.instance), ...groups.map((g) => g.group.area)];
   const at = layout(cells, top);
+  // A right channel's copy goes just below its original, between the rows of the grid.
+  const places = new Map(modules.map((m) => [m.instance.id, at(m.instance)]));
+  for (const { instance } of modules) if (instance.as) places.set(instance.id, below(places.get(instance.id)!, 0));
   const boxes = new Map(
     modules.map((m) => {
       // After the id: the values that are built into the patch, then a tap's numbers.
       const built = argumentValues(m).map((value) => ` ${value}`).join("");
       const tap = m.def.tap ? ` ${analysis.taps.get(m.instance.id) ?? 0} ${voice}` : "";
-      return [m.instance.id, patch.obj(`${m.pd} ${m.instance.id}${built}${tap}`, at(m.instance))];
+      // A right channel's copy is created under its original's id, whose receivers it shares.
+      return [m.instance.id, patch.obj(`${m.pd} ${m.instance.as ?? m.instance.id}${built}${tap}`, places.get(m.instance.id)!)];
     }),
   );
   // A group's copies get their number first ($1, from [clone]) and the voice after it ($2).
   const clones = new Map(
     groups.map((g) => [g.group.id, patch.obj(`clone ${groupFile(g.group.id)} ${g.group.size} ${voice}`, at(g.group.area))]),
   );
-  return { boxes, clones, cells };
+  return { boxes, places, clones, cells };
 }
+
+/**
+ * Half a row below a box, where nothing of the grid is: the place of a right channel's copy
+ * (`n` 0) and of the halving of a stereo signal mixed down into a module (`n` from 0; such a
+ * module is never doubled, so the two do not meet).
+ */
+const below = (at: Position, n: number): Position => ({ x: at.x + 10 + n * 60, y: at.y + Math.round(CELL.y / 2) });
 
 const crossingIndex = (list: Crossing[], from: string, outlet: number) => list.findIndex((c) => c.from === from && c.outlet === outlet);
 
@@ -150,12 +163,26 @@ function wiring(analysis: Analysis, c: Contents) {
     made.add(key);
     c.patch.connect(from, outlet, to, inlet);
   };
+  // A stereo signal mixed down into an input with one channel: both halves into a [*~ 0.5]
+  // before the input, where the input is (`Wire.mix`).
+  const halvers = new Map<string, Box>();
+  const halver = (to: ModuleId, inlet: number) => {
+    const key = `${to} ${inlet}`;
+    let box = halvers.get(key);
+    if (!box) {
+      const n = [...halvers.keys()].filter((k) => k.startsWith(`${to} `)).length;
+      box = c.patch.obj("*~ 0.5", below(c.places.get(to)!, n));
+      halvers.set(key, box);
+      connect([box, 0], c.boxes.get(to)!, inlet);
+    }
+    return box;
+  };
   /** Wire `from` to an input in this container, or to the edge of the container in it that holds the input. */
-  const feed = (from: string, outlet: number, to: ModuleId, inlet: number) => {
+  const feed = (from: string, outlet: number, to: ModuleId, inlet: number, mix = false) => {
     const at = owner(to);
     if (!holds(at)) return;
     const child = childToward(at);
-    if (!child) return connect(source(from, outlet), c.boxes.get(to)!, inlet);
+    if (!child) return mix ? connect(source(from, outlet), halver(to, inlet), 0) : connect(source(from, outlet), c.boxes.get(to)!, inlet);
     // Both ends in the same container in this one: it is wired there.
     if (from !== VOICE_SOURCE && childToward(owner(from)) === child) return;
     const index = crossingIndex(crossings(child).inward, from, outlet);
@@ -163,7 +190,7 @@ function wiring(analysis: Analysis, c: Contents) {
   };
   return {
     cables() {
-      for (const wire of analysis.wires) feed(wire.from, wire.outlet, wire.to, wire.inlet);
+      for (const wire of analysis.wires) feed(wire.from, wire.outlet, wire.to, wire.inlet, wire.mix);
     },
     /**
      * The inputs that follow the note: from the voice's signals here, or passed into a
@@ -225,8 +252,8 @@ export function emitVoice(analysis: Analysis): string {
   const inlets = analysis.inward.map((_, i) => patch.obj("inlet~", { x: MARGIN.x + (i + 1) * CELL.x, y: MARGIN.y }));
 
   const top = MARGIN.y + 110;
-  const { boxes, clones, cells } = addModules(patch, analysis, VOICE, top, "$1");
-  const wire = wiring(analysis, { key: VOICE, patch, boxes, clones, inlets, voiceSource: voice, place: null });
+  const { boxes, places, clones, cells } = addModules(patch, analysis, VOICE, top, "$1");
+  const wire = wiring(analysis, { key: VOICE, patch, boxes, places, clones, inlets, voiceSource: voice, place: null });
   wire.cables();
   wire.precords();
   addConstants(patch, analysis, boxes, { x: MARGIN.x + 2 * CELL.x, y: MARGIN.y + 40 });
@@ -251,8 +278,8 @@ export function emitGroup(analysis: Analysis, group: ResolvedGroup): string {
     : null;
 
   const top = MARGIN.y + 110;
-  const { boxes, clones, cells } = addModules(patch, analysis, key, top, "$2");
-  const wire = wiring(analysis, { key, patch, boxes, clones, inlets, voiceSource: null, place });
+  const { boxes, places, clones, cells } = addModules(patch, analysis, key, top, "$2");
+  const wire = wiring(analysis, { key, patch, boxes, places, clones, inlets, voiceSource: null, place });
   wire.cables();
   wire.precords();
   addConstants(patch, analysis, boxes, { x: MARGIN.x + 2 * CELL.x, y: MARGIN.y + 40 });
@@ -263,7 +290,8 @@ export function emitGroup(analysis: Analysis, group: ResolvedGroup): string {
 
 /** Current value of every parameter of every module, clamped to its range. */
 export function paramValues(analysis: Analysis): ParamValue[] {
-  return analysis.modules.flatMap(({ instance, def }) =>
+  // A right channel's copy hears its original's values: they are sent once.
+  return analysis.modules.filter(({ instance }) => !instance.as).flatMap(({ instance, def }) =>
     // A value that is built into the patch has no receiver to send to.
     def.params.filter((param) => !param.argument).map((param) => ({
       receiver: `${instance.id}-${param.id}`,
@@ -324,9 +352,9 @@ export function emitMain(doc: PatchDocument, analysis: Analysis): string {
   }
 
   const top = column(7).y;
-  const { boxes, clones, cells } = addModules(patch, analysis, MAIN, top, "-1");
+  const { boxes, places, clones, cells } = addModules(patch, analysis, MAIN, top, "-1");
   clones.set(VOICE, clone);
-  const contents: Contents = { key: MAIN, patch, boxes, clones, inlets: [], voiceSource: null, place: null };
+  const contents: Contents = { key: MAIN, patch, boxes, places, clones, inlets: [], voiceSource: null, place: null };
   const wire = wiring(analysis, contents);
   wire.cables();
 

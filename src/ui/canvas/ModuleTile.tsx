@@ -178,6 +178,8 @@ function Port({
   const knobbed = side === "in" && def.layout === "rows" && !!port.param;
   // A modulation input is named by its sign; the tooltip says what it moves.
   const moves = side === "in" && port.modulates ? def.inputs.find((p) => p.id === port.modulates) : undefined;
+  // Left and right on one port. In a mono patch it passes one channel, and is drawn as any.
+  const stereo = useEditor((s) => !!s.doc.stereo) && !!port.stereo;
   const hint = keyboard
     ? `${port.label}: the keyboard's, until you patch a cable in from another note output.`
     : moves
@@ -188,10 +190,10 @@ function Port({
       ? `${port.label} input: click to make it follow ${precordText(idle, inVoices)}`
       : side === "in" && port.param && port.unpatched !== undefined
         ? `${port.label} input: multiplies the ${port.label} knob. ${port.unpatched} with nothing patched.`
-        : `${port.label} ${side === "in" ? "input" : "output"}`;
+        : `${port.label} ${side === "in" ? "input" : "output"}${stereo ? ", stereo: left and right in one cable" : ""}`;
   return (
     <div
-      className={`port port-${side} hint-${port.hint}${cabled ? " port-cabled" : ""}${precord || keyboard ? " port-precord" : ""}${target ? " port-target" : ""}${knobbed ? " port-knobbed" : ""}`}
+      className={`port port-${side} hint-${port.hint}${cabled ? " port-cabled" : ""}${precord || keyboard ? " port-precord" : ""}${target ? " port-target" : ""}${knobbed ? " port-knobbed" : ""}${stereo ? " port-stereo" : ""}`}
       style={{ top: portOffset(def, index), [side === "in" ? "left" : "right"]: portInset(def, side, index) }}
       data-port-module={module.id}
       data-port-id={port.id}

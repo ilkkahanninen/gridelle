@@ -124,8 +124,8 @@ fn preset_save(app: AppHandle, name: String, contents: String, overwrite: bool) 
 
 /// Write the presets that come with the editor into the presets directory: each once ever.
 #[tauri::command(async)]
-fn presets_seed(app: AppHandle, examples: Vec<presets::Example>) -> Result<(), String> {
-    presets::seed(&presets_dir(&app)?, &examples)
+fn presets_seed(app: AppHandle, examples: Vec<presets::Example>, oldest: f64) -> Result<(), String> {
+    presets::seed(&presets_dir(&app)?, &examples, oldest)
 }
 
 /// The presets directory, made if it is not there: for showing it in the file manager.

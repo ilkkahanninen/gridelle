@@ -1,3 +1,6 @@
+import { useMemo } from "react";
+import { playedDocument } from "../../core/compiler/built";
+import { stereoFlow } from "../../core/compiler/stereo";
 import { sameCable } from "../../core/model/ops";
 import type { Cable, PortRef } from "../../core/model/types";
 import type { SignalHint } from "../../core/modules/types";
@@ -24,6 +27,13 @@ interface Props {
 export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPortPointerDown }: Props) {
   const selectedCable = useEditor((s) => s.selectedCable);
   const modules = useEditor((s) => s.doc.modules);
+  // Which cables carry both channels, as the patch plays (bypassed modules out of it).
+  const docCables = useEditor((s) => s.doc.cables);
+  const stereoPatch = useEditor((s) => !!s.doc.stereo);
+  const flow = useMemo(() => {
+    const played = playedDocument(useEditor.getState().doc);
+    return stereoFlow({ stereo: stereoPatch, modules: played.modules, cables: played.cables });
+  }, [modules, docCables, stereoPatch]);
   // A cable to or from a bypassed module carries nothing there.
   const bypassed = new Set(modules.filter((m) => m.bypassed).map((m) => m.id));
   const drag = useUi((s) => s.cableDrag);
@@ -46,10 +56,11 @@ export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPor
         if (!from || !to) return null;
         const d = cablePath(from, to);
         const selected = !!selectedCable && sameCable(selectedCable, cable);
+        const stereo = flow.carriesStereo(cable);
         return (
           <g
             key={`${cable.from.module}.${cable.from.port}>${cable.to.module}.${cable.to.port}`}
-            className={`cable hint-${hintOf(cable)}${selected ? " cable-selected" : ""}${
+            className={`cable hint-${hintOf(cable)}${selected ? " cable-selected" : ""}${stereo ? " cable-stereo" : ""}${
               bypassed.has(cable.from.module) || bypassed.has(cable.to.module) ? " cable-bypassed" : ""
             }`}
             onPointerDown={(e) => {
@@ -66,6 +77,7 @@ export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPor
             <path className="cable-hit" d={d} />
             <path className="cable-shadow" d={d} />
             <path className="cable-line" d={d} />
+            {stereo && <path className="cable-gap" d={d} />}
           </g>
         );
       })}

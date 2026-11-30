@@ -23,6 +23,10 @@ fn peak(buf: &[f32]) -> f32 {
 /// The fixtures with nothing between a sound that never stops and the output.
 const DRONES: [&str; 3] = ["bare-oscillator", "voice-effects", "grains"];
 
+/// The fixtures whose two sides differ: stereo flows in them from a module that makes it.
+/// Every other one, stereo or mono, plays the same on both sides, to the sample.
+const WIDE: [&str; 4] = ["flavours", "grains", "stereo-chain", "voice-effects"];
+
 /// How much of a signal is at `hz`, under a Hann window, so that a loud tone a few
 /// steps of the measurement away does not leak into it.
 fn level_at(signal: &[f32], hz: f32) -> f32 {
@@ -119,6 +123,12 @@ fn golden_patches_play_in_pd() {
         let (left, right): (Vec<f32>, Vec<f32>) =
             playing.chunks(2).map(|frame| (frame[0], frame[1])).unzip();
         assert!(peak(&left) > 0.02 && peak(&right) > 0.02, "{name}: both channels carry sound");
+        let apart = left.iter().zip(&right).map(|(l, r)| (l - r).abs()).fold(0.0f32, f32::max);
+        if WIDE.contains(&name.as_str()) {
+            assert!(apart > 0.01, "{name}: its two sides differ, by {apart} at most");
+        } else {
+            assert!(apart == 0.0, "{name}: plays the same on both sides, but they differ by {apart}");
+        }
 
         for pitch in [48.0, 55.0, 64.0] {
             pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(0.0)]);
@@ -132,9 +142,9 @@ fn golden_patches_play_in_pd() {
             assert!(peak(tail) < 1e-3, "{name}: releases to silence, tail peak {}", peak(tail));
         }
         if name == "audio-input" {
-            // The audio input runs once and is heard with no key held. Its left side goes
-            // through a wide-open low-pass at full level, its right side in at half; Audio Out
-            // is at its default level of 0.25.
+            // The audio input runs once and is heard with no key held. The patch is stereo, so
+            // each side goes through a wide-open low-pass of its own (the filter and the Mixer
+            // run twice) at full level to its own side; Audio Out is at its default level of 0.25.
             let heard = |pd: &mut Pd, left: f32, right: f32| {
                 let frames = (0.3 * SAMPLE_RATE as f32) as usize / Pd::block_size() * Pd::block_size();
                 let input: Vec<f32> = (0..frames)
@@ -145,13 +155,16 @@ fn golden_patches_play_in_pd() {
                     .collect();
                 let mut out = vec![0.0f32; input.len()];
                 pd.process_with_input(&input, &mut out);
-                peak(&out[out.len() / 2..])
+                let half = &out[out.len() / 2..];
+                let side = |channel: usize| half.iter().skip(channel).step_by(2).fold(0.0f32, |m, x| m.max(x.abs()));
+                (side(0), side(1))
             };
-            let (from_left, from_right, from_nothing) = (heard(&mut pd, 0.5, 0.0), heard(&mut pd, 0.0, 0.5), heard(&mut pd, 0.0, 0.0));
-            assert!((from_left - 0.125).abs() < 0.01, "{name}: the left input is heard at 0.5 x 0.25, got {from_left}");
-            assert!((from_right - 0.0625).abs() < 0.005, "{name}: the right input is heard at 0.5 x 0.5 x 0.25, got {from_right}");
-            assert!(from_nothing < 1e-3, "{name}: silent again without input, got {from_nothing}");
-            println!("{name}: input of 0.5 heard at {from_left:.3} from the left, {from_right:.3} from the right, with no key held");
+            let ((left, crossed_left), (crossed_right, right), (nothing, _)) = (heard(&mut pd, 0.5, 0.0), heard(&mut pd, 0.0, 0.5), heard(&mut pd, 0.0, 0.0));
+            assert!((left - 0.125).abs() < 0.01, "{name}: the left input is heard on the left at 0.5 x 0.25, got {left}");
+            assert!((right - 0.125).abs() < 0.01, "{name}: the right input is heard on the right at 0.5 x 0.25, got {right}");
+            assert!(crossed_left < 1e-4 && crossed_right < 1e-4, "{name}: neither side is heard on the other, got {crossed_left} and {crossed_right}");
+            assert!(nothing < 1e-3, "{name}: silent again without input, got {nothing}");
+            println!("{name}: input of 0.5 heard at {left:.3} on the left from the left and {right:.3} on the right from the right, with no key held");
         }
         if name == "sampler" {
             // Both samples were loaded when the patch started: the sound file from the
