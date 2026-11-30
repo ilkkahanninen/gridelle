@@ -48,6 +48,8 @@ export const GLYPHS: Record<string, string> = {
   "filter-soft-lp": "M2 6H9Q18 7 26 16",
   "filter-soft-hp": "M26 6H19Q10 7 2 16",
   eq: "M3 6H7C10 6 10 10 12 10S14 4 15.5 4 17 10 19 10C21 10 21 14 24 14H26",
+  crossover: "M2 5H10Q14 5 18 17 M10 17Q14 5 18 5H26",
+  "crossover-3": "M2 5H6Q9 5 12 17 M8 17Q11 5 14 5Q17 5 20 17 M16 17Q19 5 22 5H26",
   "fx-cavern": "M3 17V4L8 17V7L13 17V10L18 17V13L23 17",
   "fx-room": "M3 17V8C6 9 10 13 15 17Z M19 17H25",
   "fx-hall": "M3 17V3C10 4 20 11 26 17Z M3 10H12",

@@ -178,6 +178,42 @@ export const stereoTools: PatchDocument = voiced({
 }, ["ge4", "ge5", "ge6", "ge7", "ge8", "ge9", "ge10", "ge11"]);
 
 /**
+ * Multiband: the voices split at 120 Hz by a 2-way crossover, and what is above that in
+ * three by a 3-way one, the mid band driven through a Soft Clip and the high one turned
+ * down, all four added up again in a Mixer.
+ */
+export const multiband: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Multiband",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { release: 100 } },
+    { id: "ge4", type: "crossover", x: 4, y: 0, params: { cutoff: 120 } },
+    { id: "ge5", type: "crossover-3", x: 6, y: 1, params: { lower: 600, upper: 4000 } },
+    { id: "ge6", type: "shaper-soft", x: 8, y: 2, params: {} },
+    { id: "ge7", type: "attenuator", x: 8, y: 5, params: { level: 0.5 } },
+    { id: "ge8", type: "mixer", x: 10, y: 0, params: { level1: 0.5, level2: 0.5, level3: 0.5, level4: 0.5 } },
+    { id: "ge9", type: "audio-out", x: 12, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge4", port: "low" }, to: { module: "ge8", port: "in1" } },
+    { from: { module: "ge4", port: "high" }, to: { module: "ge5", port: "in" } },
+    { from: { module: "ge5", port: "low" }, to: { module: "ge8", port: "in2" } },
+    { from: { module: "ge5", port: "mid" }, to: { module: "ge6", port: "in" } },
+    { from: { module: "ge6", port: "out" }, to: { module: "ge8", port: "in3" } },
+    { from: { module: "ge5", port: "high" }, to: { module: "ge7", port: "in" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge8", port: "in4" } },
+    { from: { module: "ge8", port: "out" }, to: { module: "ge9", port: "in" } },
+  ],
+  pages: [],
+}, ["ge4", "ge5", "ge6", "ge7", "ge8", "ge9"]);
+
+/**
  * Every oscillator and noise into a mixer, then through each filter in turn, with the
  * oscillators' Mod inputs patched in each of the three modes. Not a patch anyone would
  * play; it puts all the sources and filters in front of real Pd.
@@ -1081,6 +1117,7 @@ export const fixtures = {
   "shared-filter": sharedFilter,
   "stereo-chain": stereoChain,
   "stereo-tools": stereoTools,
+  multiband,
   "sources-and-filters": sourcesAndFilters,
   shapers,
   "bare-oscillator": bareOscillator,

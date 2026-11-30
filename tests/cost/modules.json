@@ -519,6 +519,25 @@
     "args": ""
   },
   {
+    "type": "crossover",
+    "pd": "ge-crossover",
+    "inlets": [
+      "main",
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "crossover-3",
+    "pd": "ge-crossover-3",
+    "inlets": [
+      "main",
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
     "type": "shaper-soft",
     "pd": "ge-shaper-soft",
     "inlets": [

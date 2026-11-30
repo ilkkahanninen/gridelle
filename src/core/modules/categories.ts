@@ -34,7 +34,7 @@ export const BROWSER_ORDER: readonly string[] = [
   // Notes
   "clock", "sequencer", "arpeggiator", "pitch-transpose", "pitch-glide", "pitch-quantize",
   // Filters
-  "filter-lp", "filter-hp", "filter-bp", "filter-notch", "filter-allpass", "filter-ladder", "filter-resonator", "filter-soft-lp", "filter-soft-hp", "eq",
+  "filter-lp", "filter-hp", "filter-bp", "filter-notch", "filter-allpass", "filter-ladder", "filter-resonator", "filter-soft-lp", "filter-soft-hp", "eq", "crossover", "crossover-3",
   // Distortion
   "shaper-soft", "shaper-hard", "shaper-fold", "shaper-cheby", "shaper-rectify", "shaper-crush",
   // Effects

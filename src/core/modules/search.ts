@@ -51,6 +51,8 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   "filter-soft-lp": "lpf lowpass",
   "filter-soft-hp": "hpf highpass",
   eq: "equalizer equaliser bass treble",
+  crossover: "band multiband linkwitz riley",
+  "crossover-3": "band multiband linkwitz riley",
   "shaper-soft": "distortion overdrive saturation",
   "shaper-hard": "distortion clipper",
   "shaper-fold": "folder",

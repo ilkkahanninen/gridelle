@@ -9,6 +9,8 @@
     "aux": 0.01,
     "clock": 0.61,
     "compressor": 2.44,
+    "crossover": 0.55,
+    "crossover-3": 1.25,
     "env-ad": 0.29,
     "env-adsr": 0.17,
     "env-ar": 0.15,

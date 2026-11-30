@@ -65,6 +65,8 @@ export const MODULE_DOCS: Record<string, string> = {
   "filter-soft-lp": "A gentle low-pass, 6 dB an octave.",
   "filter-soft-hp": "A gentle high-pass, 6 dB an octave.",
   eq: "Tone in three bands: a low shelf, a peak between and a high shelf.",
+  crossover: "Splits a sound into low and high bands that add up to it again.",
+  "crossover-3": "Splits a sound into low, mid and high bands that add up to it again.",
 
   // Shapers
   "shaper-soft": "Rounds off the peaks, like an overdriven amplifier.",

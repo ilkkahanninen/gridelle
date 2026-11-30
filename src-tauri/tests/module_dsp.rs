@@ -76,6 +76,8 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-math-abs" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
         "ge-math-constant" => &[],
         "ge-eq" => &[Main, Setting, Setting, Setting, Setting, Setting, Setting, Setting],
+        "ge-crossover" => &[Main, Setting],
+        "ge-crossover-3" => &[Main, Setting, Setting],
         "ge-aux" => &[],
         "ge-control-knob" => &[Setting],
         "ge-math-scale" | "ge-math-smooth" => &[Main, Setting, Setting],
@@ -1670,6 +1672,97 @@ fn eq(pd: &mut Pd, dir: &Path) {
     println!("ge-eq: each band alone as set; three together within {worst:.3} dB of the cookbook response at {} frequencies", frequencies.len());
 }
 
+/// The level in dB at `hz` of Linkwitz-Riley bands in a row: for each frequency in `low`,
+/// two cookbook Butterworth low-passes (Q 0.707), and for each in `high`, two high-passes.
+fn crossover_db(hz: f32, low: &[f64], high: &[f64]) -> f32 {
+    let rate = SAMPLE_RATE as f64;
+    let w = 2.0 * std::f64::consts::PI * hz as f64 / rate;
+    let size = |x: [f64; 3]| {
+        let re = x[0] + x[1] * w.cos() + x[2] * (2.0 * w).cos();
+        let im = x[1] * w.sin() + x[2] * (2.0 * w).sin();
+        (re * re + im * im).sqrt()
+    };
+    let butterworth = |at: f64, high: bool| {
+        let w0 = 2.0 * std::f64::consts::PI * at / rate;
+        let (c, alpha) = (w0.cos(), w0.sin() * std::f64::consts::FRAC_1_SQRT_2);
+        let b = if high { [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0] } else { [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0] };
+        size(b) / size([1.0 + alpha, -2.0 * c, 1.0 - alpha])
+    };
+    let gain: f64 = low.iter().map(|&at| butterworth(at, false).powi(2)).product::<f64>()
+        * high.iter().map(|&at| butterworth(at, true).powi(2)).product::<f64>();
+    (20.0 * gain.log10()) as f32
+}
+
+/// A crossover with a sine of each frequency at its In: the level in dB, at that frequency, of
+/// what goes left, of what goes right, and of the two added up. Each side is one outlet, or
+/// two added up.
+fn crossover_levels(pd: &mut Pd, dir: &Path, name: &str, settings: &[(&str, f32)], sides: [&'static [usize]; 2], frequencies: &[f32]) -> Vec<[f32; 3]> {
+    let after = move |module: usize| {
+        let (mut boxes, mut wires) = (Vec::new(), Vec::new());
+        for (side, outlets) in sides.iter().enumerate() {
+            let at = module + 1 + boxes.len();
+            let dac = ["dac~ 1", "dac~ 2"][side];
+            if let [one] = outlets {
+                boxes.push(dac);
+                wires.push([module, *one, at, 0]);
+            } else {
+                boxes.extend(["+~", dac]);
+                wires.extend([[module, outlets[0], at, 0], [module, outlets[1], at, 1], [at, 0, at + 1, 0]]);
+            }
+        }
+        (boxes, wires)
+    };
+    with_module(pd, dir, name, &["r t-freq", "osc~ 440"], &[[0, 0, 1, 0]], [Some(1), None, None], after, |pd| {
+        set(pd, settings);
+        frequencies
+            .iter()
+            .map(|&hz| {
+                pd.send_float("t-freq", hz);
+                let (left, right) = settled(pd, 0.5);
+                let both: Vec<f32> = left.iter().zip(&right).map(|(l, r)| l + r).collect();
+                [db(amplitude_at(&left, hz)), db(amplitude_at(&right, hz)), db(amplitude_at(&both, hz))]
+            })
+            .collect()
+    })
+}
+
+/// The crossovers: each band against the Linkwitz-Riley response it is built to have (6 dB
+/// down at its frequency, 24 dB an octave beyond), and every band of one added up: the
+/// input at its level, at every frequency.
+fn crossovers(pd: &mut Pd, dir: &Path) {
+    let frequencies = [40.0, 120.0, 300.0, 800.0, 1600.0, 3000.0, 6000.0, 15000.0];
+    let mut worst = 0.0f32;
+    let mut band = |got: f32, want: f32, what: String| {
+        if want > -60.0 {
+            close(got, want, 0.05, &what);
+            worst = worst.max((got - want).abs());
+        } else {
+            // Deep in the stop band: no more than a little over what it should be, or than
+            // the floor of 32-bit arithmetic, far under that.
+            assert!(got < (want + 3.0).max(-100.0), "{what}: expected {want} dB, measured {got}");
+        }
+    };
+    let two = crossover_levels(pd, dir, "ge-crossover", &[("cutoff", 800.0)], [&[0], &[1]], &frequencies);
+    for (hz, [low, high, sum]) in frequencies.iter().zip(&two) {
+        band(*low, crossover_db(*hz, &[800.0], &[]), format!("2-way crossover at 800 Hz: Low at {hz} Hz"));
+        band(*high, crossover_db(*hz, &[], &[800.0]), format!("2-way crossover at 800 Hz: High at {hz} Hz"));
+        close(*sum, 0.0, 0.02, &format!("2-way crossover: Low and High add up to the input at {hz} Hz"));
+    }
+    close(two[3][0], -6.02, 0.05, "2-way crossover: Low is 6 dB down at its frequency");
+    close(two[3][1], -6.02, 0.05, "2-way crossover: High likewise");
+
+    let settings = [("lower", 300.0), ("upper", 3000.0)];
+    let first = crossover_levels(pd, dir, "ge-crossover-3", &settings, [&[0], &[1, 2]], &frequencies);
+    let second = crossover_levels(pd, dir, "ge-crossover-3", &settings, [&[1], &[2]], &frequencies);
+    for ((hz, [low, _, sum]), [mid, high, _]) in frequencies.iter().zip(&first).zip(&second) {
+        band(*low, crossover_db(*hz, &[300.0], &[]), format!("3-way crossover: Low at {hz} Hz"));
+        band(*mid, crossover_db(*hz, &[3000.0], &[300.0]), format!("3-way crossover: Mid at {hz} Hz"));
+        band(*high, crossover_db(*hz, &[], &[300.0, 3000.0]), format!("3-way crossover: High at {hz} Hz"));
+        close(*sum, 0.0, 0.02, &format!("3-way crossover: the three add up to the input at {hz} Hz"));
+    }
+    println!("ge-crossover, ge-crossover-3: bands within {worst:.3} dB of Linkwitz-Riley; added up, flat within 0.02 dB at {} frequencies", frequencies.len());
+}
+
 fn all_pass(pd: &mut Pd, dir: &Path) {
     let boxes = ["r t-freq", "osc~ 440", "r t-mod", "sig~ 0"];
     let connections = [[0, 0, 1, 0], [2, 0, 3, 0]];
@@ -2986,6 +3079,10 @@ fn with_setting(pd: &mut Pd, dir: &Path, name: &str, inlet: usize, receiver: &st
         if ["ge-fx-cavern", "ge-fx-room", "ge-fx-hall"].contains(&name) {
             set(pd, &[("decay", 3.0), ("tone", 3000.0)]);
         }
+        if name == "ge-crossover-3" {
+            // Low, which is what is heard, passes the sine; Upper turns its phase.
+            set(pd, &[("lower", 1000.0), ("upper", 4000.0)]);
+        }
         pd.send_float(&format!("t1-{receiver}"), knob);
         pd.send_float(&format!("t-in{inlet}"), input);
         render(pd, 0.3).0
@@ -3093,6 +3190,9 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-fx-reverb", 3, "damp", 0.8, 0.5),
         ("ge-fx-reverb", 4, "mix", 0.8, 0.5),
         ("ge-eq", 1, "low", 12.0, 0.5),
+        ("ge-crossover", 1, "cutoff", 800.0, 0.5),
+        ("ge-crossover-3", 1, "lower", 400.0, 0.5),
+        ("ge-crossover-3", 2, "upper", 2000.0, 2.0),
         ("ge-eq", 4, "midfreq", 2000.0, 0.5),
         ("ge-eq", 5, "width", 2.0, 0.5),
         ("ge-filter-allpass", 1, "cutoff", 4000.0, 0.25),
@@ -3233,6 +3333,7 @@ fn modules_do_what_they_are_designed_to() {
     random(&mut pd, &dir);
     all_pass(&mut pd, &dir);
     eq(&mut pd, &dir);
+    crossovers(&mut pd, &dir);
     delay(&mut pd, &dir);
     chorus(&mut pd, &dir);
     phaser(&mut pd, &dir);

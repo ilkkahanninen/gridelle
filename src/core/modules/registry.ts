@@ -913,6 +913,45 @@ const DEFS: ModuleDef[] = [
     ],
     pd: "ge-eq",
   },
+  {
+    // A Linkwitz-Riley crossover of 24 dB an octave: Low and High are each two Butterworth
+    // biquads at Cutoff, and add up to the input at its level (an all-pass). Cutoff, its
+    // knob times its input, is read every 10 ms, as the EQ's settings are.
+    type: "crossover",
+    name: "2-Way Crossover",
+    category: "filter",
+    width: 2,
+    height: 2,
+    layout: "rows",
+    inputs: [audioInput, settingInput("cutoff", "Cutoff")],
+    outputs: [
+      { id: "low", label: "Low", hint: "audio" },
+      { id: "high", label: "High", hint: "audio" },
+    ],
+    params: [{ id: "cutoff", label: "Cutoff", min: 20, max: 16000, default: 500, curve: "exp", unit: "Hz" }],
+    pd: "ge-crossover",
+  },
+  {
+    // Two of them: at Lower into Low and the rest, the rest at Upper into Mid and High. Low
+    // also goes through the all-pass Upper's bands add up to, so the three add up to the input.
+    type: "crossover-3",
+    name: "3-Way Crossover",
+    category: "filter",
+    width: 2,
+    height: 2,
+    layout: "rows",
+    inputs: [audioInput, settingInput("lower", "Lower"), settingInput("upper", "Upper")],
+    outputs: [
+      { id: "low", label: "Low", hint: "audio" },
+      { id: "mid", label: "Mid", hint: "audio" },
+      { id: "high", label: "High", hint: "audio" },
+    ],
+    params: [
+      { id: "lower", label: "Lower", min: 20, max: 16000, default: 250, curve: "exp", unit: "Hz" },
+      { id: "upper", label: "Upper", min: 20, max: 16000, default: 2500, curve: "exp", unit: "Hz" },
+    ],
+    pd: "ge-crossover-3",
+  },
   // tanh: rounds the peaks off, more and more squarely as it is driven. Bias shifts the
   // signal first, so one side clips sooner: the even harmonics of a tube stage.
   driven("shaper-soft", "Soft Clip", { label: "Drive", max: 36, default: 6 }, [
