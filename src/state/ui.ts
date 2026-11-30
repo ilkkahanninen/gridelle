@@ -29,6 +29,8 @@ interface UiState {
   viewport: { width: number; height: number };
   /** Module type being dragged in from the palette. */
   placing: string | null;
+  /** The comment being written in, in place on its tile (`canvas/CommentTile.tsx`). */
+  editingComment: string | null;
   cableDrag: CableDrag | null;
   /** The knob page shown in the Knob pages panel, 0 to 7; its knobs are ringed on the tiles. */
   knobPage: number;
@@ -46,6 +48,7 @@ export const useUi = create<UiState>((set) => ({
   view: { panX: 60, panY: 50, zoom: 0.8 },
   viewport: { width: 0, height: 0 },
   placing: null,
+  editingComment: null,
   cableDrag: null,
   knobPage: 0,
   assigning: null,

@@ -1,4 +1,4 @@
-import { withoutBypassed } from "./bypass";
+import { builtDocument } from "./built";
 import {
   KNOBS_PER_PAGE,
   MAX_PAGES,
@@ -247,8 +247,8 @@ const called = ({ instance, def }: Pick<ResolvedModule, "instance" | "def">) => 
 const ID_PATTERN = /^ge[0-9a-z]+$/;
 
 export function analyze(edited: PatchDocument): Analysis {
-  // A bypassed module is not in the patch at all.
-  const doc = withoutBypassed(edited);
+  // Comments and bypassed modules are not in the patch at all.
+  const doc = builtDocument(edited);
   const diagnostics: Diagnostic[] = [];
   const error = (code: Diagnostic["code"], message: string, module?: ModuleId) =>
     diagnostics.push({ severity: "error", code, message, module });

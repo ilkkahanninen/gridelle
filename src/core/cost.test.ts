@@ -13,7 +13,7 @@ describe("the CPU estimate", () => {
 
   it("has a measured cost for every module, and for a voice", () => {
     const costs: Record<string, number> = measured.costs;
-    for (const def of moduleDefs) expect(costs[def.type], `${def.type}: run module_cost.rs`).toBeGreaterThanOrEqual(0);
+    for (const def of moduleDefs.filter((d) => !d.comment)) expect(costs[def.type], `${def.type}: run module_cost.rs`).toBeGreaterThanOrEqual(0);
     // An oscillator synced runs more than one that is not.
     for (const def of moduleDefs.filter((d) => d.syncPd)) expect(costs[def.type + SYNCED_COST], `${def.type} synced`).toBeGreaterThan(costs[def.type]);
     expect(costs[VOICE_COST]).toBeGreaterThanOrEqual(0);

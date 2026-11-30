@@ -25,6 +25,7 @@ import {
   findFreeCell,
   makeRoom,
   moduleName,
+  setCommentText,
   passesThrough,
   toggleBypass,
   settingName,
@@ -58,6 +59,7 @@ import {
 } from "./ops";
 import { containerOf, placement } from "./area";
 import { exportFolderName, parseDocument, serializeDocument } from "./serialize";
+import { commentLayout, MAX_COMMENT } from "./comment";
 import { DEFAULT_VOICING, emptyDocument, type PatchDocument } from "./types";
 
 const port = (module: string, p: string) => ({ module, port: p });
@@ -246,6 +248,48 @@ describe("parameters", () => {
     const patched = connect(doc, port("ge1", "out"), port("ge2", "pitch"));
     expect(patched).not.toBe(doc);
     expect(togglePrecord(patched, "ge2", "pitch")).toBe(patched);
+  });
+});
+
+describe("comments", () => {
+  it("are as wide as their longest line, from two cells to five, and as tall as their lines need", () => {
+    expect(commentLayout("")).toEqual({ lines: [""], width: 2, height: 1 });
+    expect(commentLayout("Voices")).toMatchObject({ width: 2, height: 1 });
+    // Sixteen characters fit two cells, 26 three, 36 four.
+    expect(commentLayout("a".repeat(16)).width).toBe(2);
+    expect(commentLayout("a".repeat(17)).width).toBe(3);
+    expect(commentLayout("a".repeat(30)).width).toBe(4);
+    // A line as typed stays one; three fit a cell.
+    expect(commentLayout("one\ntwo\nthree")).toEqual({ lines: ["one", "two", "three"], width: 2, height: 1 });
+    expect(commentLayout("1\n2\n3\n4").height).toBe(2);
+    // Longer than five cells (46 characters): wrapped at spaces there, a long word cut.
+    const long = commentLayout("knob two moves the brightness of every voice at once, and knob three the decay");
+    expect(long.width).toBe(5);
+    expect(long.lines.every((line) => line.length <= 46)).toBe(true);
+    expect(long.lines.join(" ")).toBe("knob two moves the brightness of every voice at once, and knob three the decay");
+    expect(commentLayout("x".repeat(100)).lines).toEqual(["x".repeat(46), "x".repeat(46), "x".repeat(8)]);
+    expect(commentLayout("y".repeat(MAX_COMMENT + 50)).lines.join("").length).toBe(MAX_COMMENT);
+  });
+
+  it("grow with their text, pushing what is in the way, and are kept when copied and saved", () => {
+    const doc = build(["comment", 0, 0], ["osc-saw", 2, 0]);
+    expect(setCommentText(doc, "ge1", "")).toBe(doc);
+    // Two cells wide: the saw beside it is pushed along when the line gets longer.
+    const wide = setCommentText(doc, "ge1", "the saw that the filter follows");
+    expect(wide.modules[0].text).toBe("the saw that the filter follows");
+    expect(wide.modules[1].x).toBeGreaterThanOrEqual(4);
+    expect(setCommentText(wide, "ge1", "the saw that the filter follows")).toBe(wide);
+    // Emptied: no text field at all.
+    expect(setCommentText(wide, "ge1", "").modules[0]).not.toHaveProperty("text");
+    // Not a comment: nothing.
+    expect(setCommentText(doc, "ge2", "hello")).toBe(doc);
+
+    const clip = copyModules(wide, new Set(["ge1"]))!;
+    const pasted = pasteModules(wide, clip, { x: 0, y: 6 });
+    expect(pasted.doc.modules.find((m) => m.id === pasted.ids[0])!.text).toBe("the saw that the filter follows");
+    expect(parseDocument(serializeDocument(wide)).modules[0].text).toBe("the saw that the filter follows");
+    // There is nothing of a comment to bypass.
+    expect(toggleBypass(wide, new Set(["ge1"]))).toBe(wide);
   });
 });
 

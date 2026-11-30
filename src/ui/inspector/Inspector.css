@@ -182,3 +182,16 @@
 .problem-warning {
   color: var(--hint-gate);
 }
+
+/* A comment's text, as on its tile. */
+.inspector-comment {
+  width: 100%;
+  max-width: 420px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px/19px ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  resize: vertical;
+}

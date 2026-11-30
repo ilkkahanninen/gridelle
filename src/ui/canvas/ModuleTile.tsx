@@ -1,3 +1,4 @@
+import { CommentTile } from "./CommentTile";
 import { memo, useRef, useState } from "react";
 import * as ops from "../../core/model/ops";
 import { KNOBS_PER_PAGE, type ModuleInstance } from "../../core/model/types";
@@ -229,6 +230,9 @@ export const ModuleTile = memo(function ModuleTile({
   onTilePointerDown,
   onPortPointerDown,
 }: TileProps) {
+  if (def.comment) {
+    return <CommentTile module={module} def={def} selected={selected} offset={offset} blocked={blocked} onTilePointerDown={onTilePointerDown} />;
+  }
   const rect = tileRect(module, def);
   const classes = ["tile", `category-${def.category}`];
   if (selected) classes.push("tile-selected");

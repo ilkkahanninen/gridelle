@@ -14,5 +14,7 @@ export function addNearCentre(type: string): void {
     x: (viewport.width / 2 - view.panX) / view.zoom,
     y: (viewport.height / 2 - view.panY) / view.zoom,
   };
-  editor.addModule(type, ops.findFreeCell(editor.doc, type, cellCentredOn(centre, def)));
+  const id = editor.addModule(type, ops.findFreeCell(editor.doc, type, cellCentredOn(centre, def)));
+  // A new comment is there to be written in.
+  if (id && def.comment) useUi.setState({ editingComment: id });
 }

@@ -49,6 +49,8 @@
 .category-math { --category: #9ad06a; }
 .category-logic { --category: #cfa37c; }
 .category-sequence { --category: #b8e05a; }
+/* Not a module: a comment on the grid. */
+.category-comment { --category: #b7ab95; }
 /* Not a module: the unison group, in the settings pane. */
 .category-groups { --category: #8c7cf0; }
 

@@ -1130,6 +1130,20 @@ const DEFS: ModuleDef[] = [
     pd: "ge-limiter",
     normalled: [["in", "right"]],
   },
+  {
+    // Not a module: a note on the grid. Its size comes from its text (`model/comment.ts`,
+    // through `visibleDef`); these are an empty comment's. The patch leaves it out.
+    type: "comment",
+    name: "Comment",
+    category: "comment",
+    width: 2,
+    height: 1,
+    inputs: [],
+    outputs: [],
+    params: [],
+    pd: "",
+    comment: true,
+  },
 ];
 
 const BY_TYPE = new Map(DEFS.map((def) => [def.type, def]));

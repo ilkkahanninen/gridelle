@@ -716,6 +716,23 @@ describe("knob pages", () => {
     expect(unused.knobSlots).toEqual([]);
   });
 
+  it("leaves comments out of the patch, the structure key and the CPU estimate", () => {
+    const at = (doc: PatchDocument, id: string, x: number, y: number, text: string) => ops.setCommentText(ops.addModule(doc, "comment", { x, y }).doc, id, text);
+    // Basic Synth's voices made two cells wider, for a comment in them as well as one beside them.
+    const base = ops.resizeArea(basicSynth, { ...basicSynth.voiceArea, width: basicSynth.voiceArea.width + 2 });
+    expect(base).not.toBe(basicSynth);
+    let noted = at(base, "ge7", base.voiceArea.x + base.voiceArea.width + 3, 4, "four voices, one filter each");
+    noted = at(noted, "ge8", 6, 3, "the amp's envelope");
+    expect(noted.modules.filter((m) => m.type === "comment").map((m) => m.text)).toEqual(["four voices, one filter each", "the amp's envelope"]);
+    const plain = compile(base, abstractionLibrary);
+    const result = compile(noted, abstractionLibrary);
+    expect(result.files).toEqual(plain.files);
+    expect(result.diagnostics).toEqual(plain.diagnostics);
+    expect(structureKey(noted)).toBe(structureKey(base));
+    expect(structureKey(ops.setCommentText(noted, "ge8", "something else"))).toBe(structureKey(base));
+    expect(estimateCpu(noted).parts.map((p) => p.module)).not.toContain("ge7");
+  });
+
   it("leaves a bypassed module out, the chain going past it, or nothing coming of it", () => {
     const result = compile(bypass, abstractionLibrary);
     expect(result.ok).toBe(true);

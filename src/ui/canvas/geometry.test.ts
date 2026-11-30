@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { viewShowing, type View } from "./geometry";
+import { COMMENT_CELL, COMMENT_INSET } from "../../core/model/comment";
+import { CELL, TILE_INSET, viewShowing, type View } from "./geometry";
+
+describe("comment metrics", () => {
+  it("count with the grid the canvas draws", () => {
+    // model/comment.ts sizes a comment's tile without the canvas: its cell and inset must be these.
+    expect([COMMENT_CELL, COMMENT_INSET]).toEqual([CELL, TILE_INSET]);
+  });
+});
 
 describe("bringing a part of the grid into view", () => {
   const view: View = { panX: 0, panY: 0, zoom: 1 };

@@ -30,6 +30,8 @@ export interface ModuleInstance {
    * its outputs give nothing. Absent when it is not bypassed.
    */
   bypassed?: boolean;
+  /** A comment's text (`ModuleDef.comment`). Absent when it is empty. */
+  text?: string;
   /**
    * Pre-cord overrides by input port id. A port with a pre-cord is fed from the
    * voice's pitch/gate/velocity when it has no cable, unless set to `false` here.

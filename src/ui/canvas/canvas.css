@@ -61,6 +61,48 @@
   outline-color: var(--danger);
 }
 
+/*
+ * A comment: its lines as model/comment.ts lays them out, in the monospace font whose
+ * metrics that file counts with (size, line and padding come from there, inline).
+ */
+.tile-comment {
+  background: rgb(183 171 149 / 0.1);
+  box-shadow: inset 3px 0 0 var(--category);
+}
+
+.comment-text,
+.comment-editor {
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  color: var(--text);
+}
+
+.comment-text {
+  height: 100%;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.comment-empty {
+  color: var(--text-dim);
+  font-style: italic;
+  /* The only text not laid out by model/comment.ts: it wraps where it has to. */
+  white-space: normal;
+}
+
+.comment-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  white-space: pre-wrap;
+}
+
 /* Bypassed: not in the patch, its tile only a placeholder. */
 .tile-bypassed {
   opacity: 0.4;

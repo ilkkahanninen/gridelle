@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import { MODULE_DOCS } from "./docs";
 import { moduleDefs } from "./registry";
 
+/** Every module that has a line in the settings pane: all but the comment. */
+const MODULES = moduleDefs.filter((def) => !def.comment);
+
 describe("module documentation", () => {
   it("has an entry for every module, and for nothing else", () => {
-    expect(Object.keys(MODULE_DOCS).sort()).toEqual(moduleDefs.map((def) => def.type).sort());
+    // A comment says what it is by itself.
+    expect(Object.keys(MODULE_DOCS).sort()).toEqual(MODULES.map((def) => def.type).sort());
   });
 
-  it.each(moduleDefs.map((def) => [def.name, def] as const))("%s: is one short sentence", (_name, def) => {
+  it.each(MODULES.map((def) => [def.name, def] as const))("%s: is one short sentence", (_name, def) => {
     const text = MODULE_DOCS[def.type];
     expect(text).toMatch(/^[A-Z][^.]*\.$/);
     expect(text).toBe(text.trim());
@@ -15,7 +19,7 @@ describe("module documentation", () => {
     expect(text.length).toBeLessThanOrEqual(72);
   });
 
-  it.each(moduleDefs.map((def) => [def.name, def] as const))("%s: names only ports and settings it has", (_name, def) => {
+  it.each(MODULES.map((def) => [def.name, def] as const))("%s: names only ports and settings it has", (_name, def) => {
     // A capitalised word inside a sentence is the name of something: one of this module's
     // ports or settings, or one of the few other names below. Anything else is a name
     // the module no longer has, or never had.

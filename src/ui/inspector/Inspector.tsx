@@ -15,6 +15,7 @@ import {
   type UnisonGroup,
   type Voicing,
 } from "../../core/model/types";
+import { MAX_COMMENT } from "../../core/model/comment";
 import { MODULE_DOCS } from "../../core/modules/docs";
 import { getModuleDef, SYNC_INPUT, SYNC_MODE_PARAM } from "../../core/modules/registry";
 import { wavetableGroups } from "../../core/wavetables/banks";
@@ -327,6 +328,29 @@ function PatchInspector() {
   );
 }
 
+/** A comment: its text, the same as on its tile. */
+function CommentInspector({ module }: { module: ModuleInstance }) {
+  return (
+    <>
+      <header className="inspector-title category-comment">
+        <span className="inspector-swatch" />
+        <h2>Comment</h2>
+      </header>
+      <section>
+        <textarea
+          className="inspector-comment"
+          aria-label="Comment"
+          value={module.text ?? ""}
+          maxLength={MAX_COMMENT}
+          rows={5}
+          spellCheck={false}
+          onChange={(e) => useEditor.getState().apply((doc) => ops.setCommentText(doc, module.id, e.target.value), `comment:${module.id}`)}
+        />
+      </section>
+    </>
+  );
+}
+
 export function Inspector() {
   const selection = useEditor((s) => s.selection);
   const modules = useEditor((s) => s.doc.modules);
@@ -341,7 +365,9 @@ export function Inspector() {
 
   return (
     <aside className="inspector" aria-label="Settings">
-      {single && def ? (
+      {single && def?.comment ? (
+        <CommentInspector module={single} />
+      ) : single && def ? (
         <ModuleInspector module={single} def={def} />
       ) : group ? (
         <GroupInspector group={group} />

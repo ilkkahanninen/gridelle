@@ -23,7 +23,8 @@ export function structureKey(doc: PatchDocument): string {
     [mode, mode === "mono" ? [priority, legato] : null],
     // The unison groups: their sizes, and whether they are in the voices.
     groupsOf(doc).map((g) => [g.id, g.size, groupParent(doc, g)]),
-    doc.modules.map((m) => [
+    // A comment is not in the patch: neither its text nor where it is.
+    doc.modules.filter((m) => !getModuleDef(m.type)?.comment).map((m) => [
       m.id,
       m.type,
       // Positions are left out, but not which container a module is in.

@@ -123,6 +123,7 @@ export function costBenchPlan(): CostBenchModule[] {
     const [type, pd] = synced ? [def.type + SYNCED_COST, def.syncPd!] : [def.type, def.pd];
     return { type, pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
   };
-  const modules = moduleDefs.flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
+  // A comment has nothing to run.
+  const modules = moduleDefs.filter((def) => !def.comment).flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
   return [...modules, { type: VOICE_COST, pd: VOICE_ABSTRACTION, inlets: ["control"], args: "" }];
 }

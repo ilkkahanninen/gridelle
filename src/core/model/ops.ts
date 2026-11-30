@@ -4,6 +4,7 @@
  * old documents around cheaply.
  */
 
+import { commentLayout, MAX_COMMENT } from "./comment";
 import { getModuleDef } from "../modules/registry";
 import { clampParam } from "../modules/params";
 import {
@@ -741,6 +742,8 @@ export function planPortDrop(doc: PatchDocument, type: string, target: PortTarge
   const host = doc.modules.find((m) => m.id === target.module);
   const hostRect = host && rectOf(doc, host);
   if (!def || !hostRect || !hasPort(doc, target, target.side === "in" ? "inputs" : "outputs")) return null;
+  // Something with no ports (a comment) is not cabled to anything: it is just put down.
+  if (def.inputs.length === 0 && def.outputs.length === 0) return null;
 
   const id = nextModuleId(doc);
   const input = def.inputs[0] && { module: id, port: def.inputs[0].id };
@@ -905,13 +908,14 @@ export function passesThrough(def: ModuleDef): boolean {
  * bypassed, and when all are bypassed, all play again. Groups in the selection are left alone.
  */
 export function toggleBypass(doc: PatchDocument, selection: ReadonlySet<ModuleId>): PatchDocument {
-  const picked = doc.modules.filter((m) => selection.has(m.id));
-  if (picked.length === 0) return doc;
-  const bypass = picked.some((m) => !m.bypassed);
+  // A comment is never in the patch: there is nothing to bypass.
+  const picked = new Set(doc.modules.filter((m) => selection.has(m.id) && !getModuleDef(m.type)?.comment).map((m) => m.id));
+  if (picked.size === 0) return doc;
+  const bypass = doc.modules.some((m) => picked.has(m.id) && !m.bypassed);
   return {
     ...doc,
     modules: doc.modules.map((m) => {
-      if (!selection.has(m.id) || Boolean(m.bypassed) === bypass) return m;
+      if (!picked.has(m.id) || Boolean(m.bypassed) === bypass) return m;
       if (bypass) return { ...m, bypassed: true };
       const { bypassed: _, ...playing } = m;
       return playing;
@@ -950,6 +954,25 @@ export function renameModule(doc: PatchDocument, id: ModuleId, name: string): Pa
   const { name: _old, ...unnamed } = module;
   const renamed: ModuleInstance = next ? { ...unnamed, name: next } : unnamed;
   return { ...doc, modules: doc.modules.map((m) => (m === module ? renamed : m)) };
+}
+
+/**
+ * Set a comment's text, at most `MAX_COMMENT` characters. Its tile is as large as the text
+ * needs (`model/comment.ts`): when it grows, what is in its way is pushed aside, right for
+ * a wider tile and down for a taller one, as a Mixer that grows pushes.
+ */
+export function setCommentText(doc: PatchDocument, id: ModuleId, text: string): PatchDocument {
+  const module = doc.modules.find((m) => m.id === id);
+  const next = text.slice(0, MAX_COMMENT);
+  if (!module || !getModuleDef(module.type)?.comment || (module.text ?? "") === next) return doc;
+  const { text: _old, ...empty } = module;
+  const written: ModuleInstance = next ? { ...empty, text: next } : empty;
+  const before = commentLayout(module.text ?? "");
+  const after = commentLayout(next);
+  let result: PatchDocument = { ...doc, modules: doc.modules.map((m) => (m === module ? written : m)) };
+  if (after.width > before.width) result = makeRoom(result, id, "right");
+  if (after.height > before.height) result = makeRoom(result, id, "down");
+  return result;
 }
 
 /**

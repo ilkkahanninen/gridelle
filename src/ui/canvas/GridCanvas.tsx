@@ -75,6 +75,12 @@ export function portUnder(clientX: number, clientY: number): ops.PortTarget | nu
 
 export function GridCanvas() {
   const doc = useEditor((s) => s.doc);
+  // A comment being written in that has gone (deleted, undone) is not being written in any
+  // more, before its id can be given to something else.
+  useEffect(() => {
+    const editing = useUi.getState().editingComment;
+    if (editing && !doc.modules.some((m) => m.id === editing)) useUi.setState({ editingComment: null });
+  }, [doc.modules]);
   const selection = useEditor((s) => s.selection);
   const view = useUi((s) => s.view);
   const placing = useUi((s) => s.placing);
@@ -392,7 +398,11 @@ export function GridCanvas() {
       if (overCanvas(e)) {
         const { cell, drop } = aim(e);
         if (drop) editor.addModuleAtPort(placing, drop.target);
-        else editor.addModule(placing, cell);
+        else {
+          const id = editor.addModule(placing, cell);
+          // A new comment is there to be written in.
+          if (id && def.comment) useUi.setState({ editingComment: id });
+        }
       } else if ((e.target as HTMLElement | null)?.closest(".palette-modules")) {
         // Clicked in the module browser without dragging out: put it near the middle of the view.
         addNearCentre(placing);

@@ -78,5 +78,6 @@ export const GLYPHS: Record<string, string> = {
   attenuator: "M3 10H9 M9 6L19 10L9 14Z M19 10H25",
   compressor: "M3 17L14 8L25 5 M14 3V17",
   limiter: "M3 17L15 5H25 M3 5H9",
+  comment: "M5 3H23V17H5Z M8 7.5H20 M8 10.5H20 M8 13.5H15",
   mixer: "M2 4H8L16 10H26 M2 10H16 M2 16H8L16 10",
 };

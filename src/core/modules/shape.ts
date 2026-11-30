@@ -1,4 +1,5 @@
 import type { Cable, ModuleInstance, PatchDocument } from "../model/types";
+import { commentLayout } from "../model/comment";
 import { getModuleDef } from "./registry";
 import type { ModuleDef } from "./types";
 
@@ -34,15 +35,31 @@ function withPairs(def: ModuleDef, pairs: number): ModuleDef {
   return shape;
 }
 
+/** A comment's definition at the size its text takes, one object per size. */
+function withSize(def: ModuleDef, width: number, height: number): ModuleDef {
+  const key = `${def.type}:${width}x${height}`;
+  let shape = shapes.get(key);
+  if (!shape) {
+    shape = { ...def, width, height };
+    shapes.set(key, shape);
+  }
+  return shape;
+}
+
 /**
  * A module's definition as the editor shows it. For most modules that is the registry
  * definition; a module that grows with its inputs (the mixer) gets only the inputs and
- * parameters in use plus one free pair, and the height that goes with them.
+ * parameters in use plus one free pair, and the height that goes with them; a comment is as
+ * large as its text needs.
  *
  * The compiler never uses this: the Pd abstraction always has every input.
  */
 export function visibleDef(doc: Pick<PatchDocument, "cables">, module: ModuleInstance): ModuleDef | undefined {
   const def = getModuleDef(module.type);
+  if (def?.comment) {
+    const { width, height } = commentLayout(module.text ?? "");
+    return withSize(def, width, height);
+  }
   if (!def?.growsWithInputs) return def;
   return withPairs(def, visiblePairs(def, module, doc.cables));
 }

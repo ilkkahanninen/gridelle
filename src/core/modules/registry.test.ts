@@ -39,7 +39,8 @@ describe("module registry", () => {
 
   // An oscillator has a second abstraction, which runs while its Sync input has a cable, with
   // the same inlets, outlets and receivers.
-  const abstractions = moduleDefs.flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
+  // A comment has none: it is not in the patch.
+  const abstractions = moduleDefs.filter((def) => !def.comment).flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
   it.each(abstractions)(
     "%s matches its module",
     (pd, def) => {

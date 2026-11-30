@@ -16,4 +16,5 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   math: "Math",
   logic: "Logic",
   sequence: "Sequence",
+  comment: "Comment",
 };

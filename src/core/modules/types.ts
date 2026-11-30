@@ -99,7 +99,8 @@ export type Category =
   | "fx"
   | "math"
   | "logic"
-  | "sequence";
+  | "sequence"
+  | "comment";
 
 /**
  * Where a module runs: `voice` in every voice (its tile is in the voice area), `global`
@@ -166,6 +167,13 @@ export interface ModuleDef {
    * on the Organelle.
    */
   aux?: boolean;
+  /**
+   * Not a module but a comment: a note on the grid, placed, moved, copied and deleted as a
+   * tile, with its text (`ModuleInstance.text`) deciding its size (`model/comment.ts`). The
+   * patch leaves it out (`compiler/built.ts`), and so do exports, the structure key and the
+   * CPU estimate. It has no ports, settings or abstraction.
+   */
+  comment?: boolean;
   /**
    * `rows`: the tile lists its inputs as rows, two to a grid cell under a half-cell
    * header with the name, each with its port on the left edge and, where the input has
