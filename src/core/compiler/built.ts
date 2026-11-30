@@ -1,6 +1,7 @@
 import { removeModules } from "../model/ops";
 import type { PatchDocument } from "../model/types";
 import { getModuleDef } from "../modules/registry";
+import { flattenBlocks } from "./blocks";
 import { expandStereo } from "./stereo";
 
 /**
@@ -19,9 +20,10 @@ export function playedDocument(doc: PatchDocument): PatchDocument {
 }
 
 /**
- * The document the patch is built from: the one that plays, with its stereo spelt out
- * (`expandStereo`): a copy of each module that runs twice, every cable by channel.
+ * The document the patch is built from: the one that plays, with every Block replaced by
+ * what it holds (`flattenBlocks`), and then its stereo spelt out (`expandStereo`): a copy of
+ * each module that runs twice, every cable by channel.
  */
 export function builtDocument(doc: PatchDocument): PatchDocument {
-  return expandStereo(playedDocument(doc));
+  return expandStereo(flattenBlocks(playedDocument(doc)));
 }

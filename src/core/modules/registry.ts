@@ -276,8 +276,14 @@ const sampleChoice: ParamDef = {
 
 /** The widths of a Scope's picture, in milliseconds, in the order of its Time choice. */
 export const SCOPE_TIMES = [5, 20, 100, 500, 2000];
-/** The heights of a Scope's picture, either side of zero, after "Auto" in its Range choice. */
+/** The heights of a Scope's picture, either side of zero, after "Dynamic" in its Range choice. */
 export const SCOPE_RANGES = [0.1, 1, 10, 100];
+/**
+ * The Range choice that fits the picture to everything seen since it was chosen or reset:
+ * the default and listed first, but the last index, after the fixed heights, since a saved
+ * patch keeps the index.
+ */
+export const SCOPE_HOLD = SCOPE_RANGES.length + 1;
 
 /** The steps of a Sequencer, and the tune they play until they are set: semitones from the note. */
 const SEQUENCER_STEPS = [0, 12, 7, 12, 3, 12, 7, 10];
@@ -508,11 +514,15 @@ const DEFS: ModuleDef[] = [
     category: "utility",
     width: 3,
     height: 2,
-    inputs: [anyInput("in", "In")],
+    inputs: [anyInput("in", "In 1"), anyInput("in2", "In 2")],
     outputs: [],
     params: [
       choice("time", "Time", SCOPE_TIMES.map((ms) => (ms < 1000 ? `${ms} ms` : `${ms / 1000} s`)), 1),
-      choice("range", "Range", ["Auto", ...SCOPE_RANGES.map((range) => `± ${range}`)]),
+      {
+        ...choice("range", "Range", ["Dynamic", ...SCOPE_RANGES.map((range) => `± ${range}`), "Auto hold"], SCOPE_HOLD),
+        // Auto hold, Dynamic, then the fixed heights.
+        order: [SCOPE_HOLD, 0, ...SCOPE_RANGES.map((_, i) => i + 1)],
+      },
     ],
     pd: "ge-scope",
     mono: true,
@@ -1227,6 +1237,21 @@ const DEFS: ModuleDef[] = [
       { id: "release", label: "Release", min: 10, max: 2000, default: 150, curve: "exp", unit: "ms" },
     ],
     pd: "ge-limiter",
+  },
+  {
+    // A patch of its own in one tile (`model/block.ts`): this is an empty one. Its ports,
+    // knobs and size come from what each holds (`blockDef`).
+    type: "block",
+    name: "Block",
+    category: "utility",
+    width: 2,
+    height: 1,
+    layout: "rows",
+    inputs: [],
+    outputs: [],
+    params: [],
+    pd: "",
+    block: true,
   },
   {
     // Not a module: a note on the grid. Its size comes from its text (`model/comment.ts`,

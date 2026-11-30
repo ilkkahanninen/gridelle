@@ -80,12 +80,16 @@ function slotLabel(binding: KnobBinding): string {
   const unit = binding.param.unit ? ` ${binding.param.unit}` : "";
   const room = SCREEN_COLUMNS - valueWidth(binding.param) - unit.length - 1;
   // The module's own name if it has one; the name of its type if nothing of that can be shown.
-  const module = screenText(moduleName(binding.module.instance, binding.module.def)) || screenText(binding.module.def.name);
+  // A Block's knob goes by the Block's name and its port's.
+  const module = binding.label
+    ? screenText(binding.label.module)
+    : screenText(moduleName(binding.module.instance, binding.module.def)) || screenText(binding.module.def.name);
   // A setting that is what its module is (a Knob's Value) goes by the module's name alone.
-  if (binding.param.bare) return module.slice(0, room).trim();
-  const full = `${module} ${screenText(binding.param.label)}`;
+  if (binding.param.bare && !binding.label) return module.slice(0, room).trim();
+  const setting = binding.label?.setting ?? binding.param.label;
+  const full = `${module} ${screenText(setting)}`;
   if (full.length <= room) return full;
-  const label = screenText(binding.param.short ?? binding.param.label);
+  const label = screenText(binding.label ? setting : (binding.param.short ?? binding.param.label));
   if (module.length + 1 + label.length <= room) return `${module} ${label}`;
   // Keep the parameter name whole and trim the module name.
   const moduleRoom = room - label.length - 1;

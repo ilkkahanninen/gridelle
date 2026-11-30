@@ -70,18 +70,22 @@ fn engine_renders_loaded_patch_to_the_device() {
     sleep(Duration::from_millis(400));
     let window = engine.sample_rate() as usize / 50;
     let range = |picture: &[f32]| picture.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    // Scope 1, on the oscillator: 20 ms of a saw at 220 Hz, held still by its trigger.
-    let saw = engine.scope(0, window, 200, true);
+    // Scope 1, on the oscillator: 20 ms of a saw at 220 Hz, held still by its trigger, and
+    // at its second input the envelope, at its sustain over the same stretch.
+    let [saw, envelope] = <[Vec<f32>; 2]>::try_from(engine.scope(0, window, 200, true)).expect("a picture for each input");
     assert_eq!(saw.len(), 400, "a lowest and a highest value for each of 200 columns");
     let (low, high) = range(&saw);
     assert!(low < -0.8 && high > 0.8 && high < 1.1, "scope 1 has the saw at full level, {low}..{high}");
     assert!(saw[0].abs() < 0.2, "and starts where it rises through its middle, at {}", saw[0]);
+    let (low, high) = range(&envelope);
+    assert!(envelope.len() == 400 && (low - 0.6).abs() < 0.01 && (high - 0.6).abs() < 0.01, "and its In 2 the envelope, {low}..{high}");
     // Scope 2, on the envelope: at its sustain. Scope 3, outside the voices: the saw times that.
-    let (low, high) = range(&engine.scope(1, window, 200, false));
+    let first = |slot: usize, trigger: bool| engine.scope(slot, window, 200, trigger).swap_remove(0);
+    let (low, high) = range(&first(1, false));
     assert!((low - 0.6).abs() < 0.01 && (high - 0.6).abs() < 0.01, "scope 2 has the envelope, {low}..{high}");
-    let (low, high) = range(&engine.scope(2, window, 200, true));
+    let (low, high) = range(&first(2, true));
     assert!(low < -0.45 && high > 0.45 && high < 0.7, "scope 3 has what is heard, {low}..{high}");
-    assert_eq!(range(&engine.scope(3, window, 200, false)), (0.0, 0.0), "a scope the patch does not have is empty");
+    assert_eq!(range(&first(3, false)), (0.0, 0.0), "a scope the patch does not have is empty");
     engine.send("notes", vec![Atom::Float(57.0), Atom::Float(0.0)]).unwrap();
     sleep(Duration::from_millis(300));
 

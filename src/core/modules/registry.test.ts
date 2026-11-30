@@ -34,13 +34,15 @@ describe("module registry", () => {
       const where = `${type}.${p.id}`;
       expect(p.options!.length, where).toBeGreaterThan(1);
       expect([p.min, p.max, p.step, p.curve], where).toEqual([0, p.options!.length - 1, 1, "lin"]);
+      // A listing order lists every option once.
+      if (p.order) expect([...p.order].sort((a, b) => a - b), where).toEqual(p.options!.map((_, i) => i));
     }
   });
 
   // An oscillator has a second abstraction, which runs while its Sync input has a cable, with
   // the same inlets, outlets and receivers.
-  // A comment has none: it is not in the patch.
-  const abstractions = moduleDefs.filter((def) => !def.comment).flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
+  // A comment has none: it is not in the patch. Nor has a Block: its insides take its place.
+  const abstractions = moduleDefs.filter((def) => !def.comment && !def.block).flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
   it.each(abstractions)(
     "%s matches its module",
     (pd, def) => {

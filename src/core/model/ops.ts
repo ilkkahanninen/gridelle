@@ -4,10 +4,11 @@
  * old documents around cheaply.
  */
 
+import { defOf, emptyBlock, holdsGroups } from "../modules/block";
 import { commentLayout, MAX_COMMENT } from "./comment";
 import { getModuleDef } from "../modules/registry";
 import { clampParam } from "../modules/params";
-import {
+import { mayBeIn, outputShelfPorts,
   AREA_BORDER,
   containerAt,
   containerOf,
@@ -68,9 +69,8 @@ const rectOf = tileArea;
  * wholly in or wholly out of the voice area and of every unison group, and out of all of
  * them for a module that runs once.
  */
-function allowedAt(doc: Pick<PatchDocument, "voiceArea" | "groups">, def: ModuleDef, rect: Rect): boolean {
-  const at = containerAt(doc, rect);
-  return at !== null && !(at !== MAIN && def.place === "outside");
+function allowedAt(doc: Pick<PatchDocument, "voiceArea" | "groups" | "blockView">, def: ModuleDef, rect: Rect, groups = false): boolean {
+  return mayBeIn(doc, { def, groups }, containerAt(doc, rect));
 }
 
 /** True when `rect` is free of every module except those in `ignore`. Groups are not tiles: see `allowedAt`. */
@@ -137,7 +137,9 @@ export function addModule(doc: PatchDocument, type: string, at: Cell): { doc: Pa
 }
 
 function place(doc: PatchDocument, id: ModuleId, type: string, at: Cell): PatchDocument {
-  const placed = { ...doc, modules: [...doc.modules, { id, type, x: at.x, y: at.y, params: {} }] };
+  // A Block starts empty.
+  const insides = getModuleDef(type)?.block ? { block: emptyBlock() } : {};
+  const placed = { ...doc, modules: [...doc.modules, { id, type, x: at.x, y: at.y, params: {}, ...insides }] };
   // A Wavetable oscillator comes with a wavetable, so that it sounds: one the patch
   // already has, or the first of the editor's own in a free slot. With neither it is
   // left on the first slot, and the compiler says what is wrong with that.
@@ -159,8 +161,8 @@ export function canMove(doc: PatchDocument, ids: ReadonlySet<ModuleId>, delta: C
   return doc.modules.every((m) => {
     if (!ids.has(m.id)) return true;
     const rect = rectOf(doc, m, { x: m.x + delta.x, y: m.y + delta.y });
-    const def = getModuleDef(m.type);
-    return !rect || !def || (isFree(doc, rect, ids) && allowedAt(doc, def, rect));
+    const def = defOf(m);
+    return !rect || !def || (isFree(doc, rect, ids) && allowedAt(doc, def, rect, holdsGroups(m)));
   });
 }
 
@@ -227,7 +229,7 @@ export function removeModules(doc: PatchDocument, picked: ReadonlySet<ModuleId>)
     if (seen.has(ref.module)) return null;
     seen.add(ref.module);
     const module = doc.modules.find((m) => m.id === ref.module);
-    const def = module && getModuleDef(module.type);
+    const def = module && defOf(module);
     const input = def?.inputs[0];
     if (!input || def.outputs[0]?.id !== ref.port || !passesThrough(def)) return null;
     const feed = doc.cables.find((c) => c.to.module === ref.module && c.to.port === input.id);
@@ -276,7 +278,7 @@ export function copyModules(doc: PatchDocument, ids: ReadonlySet<ModuleId>): Cli
   const groups = groupsOf(doc).filter((g) => ids.has(g.id));
   // A module of an unknown type has no tile: it could be neither seen nor placed.
   const modules = doc.modules.filter(
-    (m) => getModuleDef(m.type) && (ids.has(m.id) || groups.some((g) => containerOf(doc, m) === g.id)),
+    (m) => defOf(m) && (ids.has(m.id) || groups.some((g) => containerOf(doc, m) === g.id)),
   );
   if (modules.length === 0 && groups.length === 0) return null;
   const copied = new Set(modules.map((m) => m.id));
@@ -324,7 +326,7 @@ export function pasteModules(doc: PatchDocument, clip: Clip, near: Cell): { doc:
   const rects = clipRects(clip);
   if (rects.length === 0) return { doc, ids: [] };
   const bounds = boundsOf(rects);
-  const defs = modules.map((m) => getModuleDef(m.type)!);
+  const defs = modules.map((m) => defOf(m)!);
   const moved = (r: Rect, cell: Cell) => ({ ...r, x: r.x - bounds.x + cell.x, y: r.y - bounds.y + cell.y });
   const at = nearestCell(near, (cell) => {
     // The groups land on nothing, and the modules where they may be with the groups there.
@@ -333,7 +335,7 @@ export function pasteModules(doc: PatchDocument, clip: Clip, near: Cell): { doc:
     const there = { ...doc, groups: [...groupsOf(doc), ...groups] };
     return modules.every((m, i) => {
       const rect = moved(rectOf(clip, m)!, cell);
-      return isFree(doc, rect) && allowedAt(there, defs[i], rect);
+      return isFree(doc, rect) && allowedAt(there, defs[i], rect, holdsGroups(modules[i]));
     });
   });
   if (!at) return { doc, ids: [] };
@@ -386,11 +388,12 @@ export const sameCable = (a: Cable, b: Cable) => samePort(a.from, b.from) && sam
  * outputs on a container's shelf are outputs of the container (`shelfPorts`).
  */
 function portOf(doc: PatchDocument, ref: PortRef, side: "inputs" | "outputs"): Pick<PortDef, "kind"> | undefined {
-  if (side === "inputs" && isVoiceNotes(ref)) return { kind: "notes" };
-  const shelf = side === "outputs" ? shelfPorts(doc, ref.module) : null;
+  if (side === "inputs" && isVoiceNotes(ref) && !doc.blockView) return { kind: "notes" };
+  // A Block's frame has its outputs on a shelf of inputs, on the right.
+  const shelf = side === "outputs" ? shelfPorts(doc, ref.module) : outputShelfPorts(doc, ref.module);
   if (shelf) return shelf.find((p) => p.id === ref.port);
   const module = doc.modules.find((m) => m.id === ref.module);
-  return module && getModuleDef(module.type)?.[side].find((p) => p.id === ref.port);
+  return module && defOf(module)?.[side].find((p) => p.id === ref.port);
 }
 
 const hasPort = (doc: PatchDocument, ref: PortRef, side: "inputs" | "outputs") => !!portOf(doc, ref, side);
@@ -435,6 +438,8 @@ function onShelfOf(doc: PatchDocument, shelf: string, module: ModuleInstance): b
 function dropStrandedShelfCables(doc: PatchDocument): PatchDocument {
   const cables = doc.cables.filter((c) => {
     if (!shelfPorts(doc, c.from.module)) return true;
+    // A Block's input straight to one of its outputs.
+    if (outputShelfPorts(doc, c.to.module)) return true;
     const target = doc.modules.find((m) => m.id === c.to.module);
     return !!target && onShelfOf(doc, c.from.module, target);
   });
@@ -455,6 +460,8 @@ export function connectionProblem(doc: PatchDocument, from: PortRef, to: PortRef
   if (!output || !input) return "That port does not exist.";
   const notes = output.kind === "notes";
   if (notes !== (input.kind === "notes")) return notes ? "Notes go to a Notes input only." : "A Notes input takes notes only.";
+  // In a Block's frame, everything is in it: its outputs take what comes, its inputs go anywhere.
+  if (doc.blockView && (outputShelfPorts(doc, to.module) || from.module === VOICE_NOTES.module)) return null;
   // A container's shelf gives what only means something in it: per voice, or per copy.
   if (shelfPorts(doc, from.module)) {
     const target = doc.modules.find((m) => m.id === to.module);
@@ -605,8 +612,11 @@ export function wrapProblem(doc: PatchDocument, ids: ReadonlySet<ModuleId>): str
   const [container] = containers;
   if (containers.size > 1 || container === null) return "The modules are in different places: some in the voice area or a group, some not.";
   if (groupsOf(doc).some((g) => g.id === container)) return "They are in a unison group already, and a group cannot be in another.";
-  const once = modules.find((m) => getModuleDef(m.type)?.place === "outside");
-  if (once) return `${moduleName(once, getModuleDef(once.type)!)} runs once for the whole patch, so it cannot be copied in a group.`;
+  if (doc.blockView?.inGroup) return "This Block is in a unison group, and a group cannot be in another.";
+  const holding = modules.find(holdsGroups);
+  if (holding) return `${moduleName(holding, defOf(holding)!)} holds a unison group, and a group cannot be in another.`;
+  const once = modules.find((m) => defOf(m)?.place === "outside");
+  if (once) return `${moduleName(once, defOf(once)!)} runs once for the whole patch, so it cannot be copied in a group.`;
   return null;
 }
 
@@ -700,7 +710,7 @@ export function connect(doc: PatchDocument, from: PortRef, to: PortRef): PatchDo
   if (doc.cables.some((c) => sameCable(c, cable))) return doc;
   const patched = { ...doc, cables: [...doc.cables.filter((c) => !samePort(c.to, to)), cable] };
   const target = doc.modules.find((m) => m.id === to.module);
-  return target && getModuleDef(target.type)?.growsWithInputs ? makeRoom(patched, to.module) : patched;
+  return target && defOf(target)?.growsWithInputs ? makeRoom(patched, to.module) : patched;
 }
 
 export function disconnect(doc: PatchDocument, cable: Cable): PatchDocument {
@@ -794,21 +804,30 @@ export function addModuleAtPort(
 
 /** Set a parameter, clamped to its range. Unknown modules or parameters leave the document unchanged. */
 export function setParam(doc: PatchDocument, id: ModuleId, param: string, value: number): PatchDocument {
-  const module = doc.modules.find((m) => m.id === id);
-  const def = module && getModuleDef(module.type)?.params.find((p) => p.id === param);
-  if (!module || !def) return doc;
+  const modules = setParamIn(doc.modules, id, param, value);
+  return modules === doc.modules ? doc : { ...doc, modules };
+}
+
+/** `setParam` among some modules: the same array when nothing changed. */
+function setParamIn(modules: ModuleInstance[], id: ModuleId, param: string, value: number): ModuleInstance[] {
+  const module = modules.find((m) => m.id === id);
+  const def = module && defOf(module)?.params.find((p) => p.id === param);
+  if (!module || !def) return modules;
+  if (module.block) {
+    // A Block's knob is an inner module's setting: that is what is set.
+    const knob = module.block.inputs.find((p) => p.id === param)?.knob;
+    const inner = knob ? setParamIn(module.block.modules, knob.module, knob.param, value) : module.block.modules;
+    return inner === module.block.modules ? modules : modules.map((m) => (m === module ? { ...m, block: { ...module.block!, modules: inner } } : m));
+  }
   const clamped = clampParam(def, value);
-  if ((module.params[param] ?? def.default) === clamped) return doc;
-  return {
-    ...doc,
-    modules: doc.modules.map((m) => (m === module ? { ...m, params: { ...m.params, [param]: clamped } } : m)),
-  };
+  if ((module.params[param] ?? def.default) === clamped) return modules;
+  return modules.map((m) => (m === module ? { ...m, params: { ...m.params, [param]: clamped } } : m));
 }
 
 /** Turn an input's pre-cord (its implicit pitch/gate connection) on or off. */
 export function setPrecord(doc: PatchDocument, id: ModuleId, port: string, enabled: boolean): PatchDocument {
   const module = doc.modules.find((m) => m.id === id);
-  const def = module && getModuleDef(module.type)?.inputs.find((p) => p.id === port);
+  const def = module && defOf(module)?.inputs.find((p) => p.id === port);
   if (!module || !def?.precord || (module.precords?.[port] ?? true) === enabled) return doc;
   return {
     ...doc,
@@ -853,12 +872,12 @@ export function setSample(doc: PatchDocument, slot: number, sample: SampleSlot |
  */
 export function setWavetable(doc: PatchDocument, id: ModuleId, bank: string): PatchDocument {
   const module = doc.modules.find((m) => m.id === id);
-  if (!module || getModuleDef(module.type)?.sample !== "wavetable" || !wavetableBank(bank)) return doc;
+  if (!module || defOf(module)?.sample !== "wavetable" || !wavetableBank(bank)) return doc;
   const slots = Array.from({ length: SAMPLE_SLOTS }, (_, slot) => sampleAt(doc, slot));
   const same = slots.findIndex((sample) => sample?.kind === "wavetable" && sample.bank === bank);
   if (same >= 0) return setParam(doc, id, SAMPLE_PARAM, same);
   const own = paramValue(module, SAMPLE_PARAM);
-  const shared = doc.modules.some((m) => m !== module && getModuleDef(m.type)?.params.some((p) => p.id === SAMPLE_PARAM) && paramValue(m, SAMPLE_PARAM) === own);
+  const shared = doc.modules.some((m) => m !== module && defOf(m)?.params.some((p) => p.id === SAMPLE_PARAM) && paramValue(m, SAMPLE_PARAM) === own);
   const replaceable = slots[own] === null || slots[own]?.kind === "wavetable";
   const slot = replaceable && !shared ? own : slots.findIndex((sample) => sample === null);
   if (slot < 0) return doc;
@@ -909,7 +928,7 @@ export function passesThrough(def: ModuleDef): boolean {
  */
 export function toggleBypass(doc: PatchDocument, selection: ReadonlySet<ModuleId>): PatchDocument {
   // A comment is never in the patch: there is nothing to bypass.
-  const picked = new Set(doc.modules.filter((m) => selection.has(m.id) && !getModuleDef(m.type)?.comment).map((m) => m.id));
+  const picked = new Set(doc.modules.filter((m) => selection.has(m.id) && !defOf(m)?.comment).map((m) => m.id));
   if (picked.size === 0) return doc;
   const bypass = doc.modules.some((m) => picked.has(m.id) && !m.bypassed);
   return {
@@ -975,7 +994,7 @@ export function renameModule(doc: PatchDocument, id: ModuleId, name: string): Pa
 export function setCommentText(doc: PatchDocument, id: ModuleId, text: string): PatchDocument {
   const module = doc.modules.find((m) => m.id === id);
   const next = text.slice(0, MAX_COMMENT);
-  if (!module || !getModuleDef(module.type)?.comment || (module.text ?? "") === next) return doc;
+  if (!module || !defOf(module)?.comment || (module.text ?? "") === next) return doc;
   const { text: _old, ...empty } = module;
   const written: ModuleInstance = next ? { ...empty, text: next } : empty;
   const before = commentLayout(module.text ?? "");
@@ -998,7 +1017,13 @@ export function togglePrecord(doc: PatchDocument, id: ModuleId, port: string): P
 
 /** Current value of a parameter, falling back to its default. */
 export function paramValue(module: ModuleInstance, param: string): number {
-  const def = getModuleDef(module.type)?.params.find((p) => p.id === param);
+  if (module.block) {
+    // A Block's knob shows an inner module's setting.
+    const knob = module.block.inputs.find((p) => p.id === param)?.knob;
+    const inner = knob && module.block.modules.find((m) => m.id === knob.module);
+    return inner ? paramValue(inner, knob.param) : 0;
+  }
+  const def = defOf(module)?.params.find((p) => p.id === param);
   return module.params[param] ?? def?.default ?? 0;
 }
 
@@ -1067,7 +1092,7 @@ export function assignKnob(doc: PatchDocument, slot: KnobSlot, assignment: KnobA
   const page = pageAt(doc, slot.page);
   if (assignment) {
     const module = doc.modules.find((m) => m.id === assignment.module);
-    if (!module || !getModuleDef(module.type)?.params.some((p) => p.id === assignment.param)) return doc;
+    if (!module || !defOf(module)?.params.some((p) => p.id === assignment.param)) return doc;
   }
   const current = page.knobs[slot.knob];
   if (current?.module === assignment?.module && current?.param === assignment?.param) return doc;

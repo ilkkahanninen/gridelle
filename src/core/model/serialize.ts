@@ -1,5 +1,5 @@
 import { migrate } from "./migrate";
-import { DOCUMENT_VERSION, OLDEST_READABLE_VERSION, KNOBS_PER_PAGE, NOTE_PRIORITIES, SAMPLE_SLOTS, type NotePriority, type PatchDocument } from "./types";
+import { DOCUMENT_VERSION, OLDEST_READABLE_VERSION, KNOBS_PER_PAGE, NOTE_PRIORITIES, SAMPLE_SLOTS, type ModuleInstance, type NotePriority, type PatchDocument } from "./types";
 
 /** File extension for saved patches. */
 export const FILE_EXTENSION = "gridelle";
@@ -11,6 +11,59 @@ export function serializeDocument(doc: PatchDocument): string {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isPortRef = (v: unknown) => isRecord(v) && typeof v.module === "string" && typeof v.port === "string";
 const isNumberMap = (v: unknown) => isRecord(v) && Object.values(v).every((n) => typeof n === "number" && Number.isFinite(n));
+const isText = (value: unknown) => typeof value === "string";
+const isArea = (area: unknown) =>
+  isRecord(area) &&
+  Number.isInteger(area.x) &&
+  Number.isInteger(area.y) &&
+  Number.isInteger(area.width) &&
+  Number.isInteger(area.height) &&
+  (area.width as number) >= 0 &&
+  (area.height as number) >= 0;
+const isCable = (c: unknown) => isRecord(c) && isPortRef(c.from) && isPortRef(c.to);
+const isGroup = (g: unknown) => isRecord(g) && isText(g.id) && isArea(g.area) && typeof g.size === "number";
+const isGroups = (groups: unknown) => groups === undefined || (Array.isArray(groups) && groups.every(isGroup));
+const isKnobAssignment = (k: unknown) => isRecord(k) && typeof k.module === "string" && typeof k.param === "string";
+const isBlockPort = (p: unknown) =>
+  isRecord(p) &&
+  isText(p.id) &&
+  isText(p.label) &&
+  isText(p.hint) &&
+  (p.kind === undefined || p.kind === "notes") &&
+  (p.knob === undefined || isKnobAssignment(p.knob));
+
+/** A module as saved, and a Block's insides with it, at any depth. */
+function isModule(m: unknown): boolean {
+  return (
+    isRecord(m) &&
+    typeof m.id === "string" &&
+    typeof m.type === "string" &&
+    Number.isInteger(m.x) &&
+    Number.isInteger(m.y) &&
+    isNumberMap(m.params) &&
+    (m.name === undefined || typeof m.name === "string") &&
+    (m.bypassed === undefined || typeof m.bypassed === "boolean") &&
+    (m.text === undefined || typeof m.text === "string") &&
+    (m.precords === undefined || (isRecord(m.precords) && Object.values(m.precords).every((b) => typeof b === "boolean"))) &&
+    (m.block === undefined || isBlockContent(m.block))
+  );
+}
+
+function isBlockContent(b: unknown): boolean {
+  return (
+    isRecord(b) &&
+    Array.isArray(b.inputs) &&
+    b.inputs.every(isBlockPort) &&
+    Array.isArray(b.outputs) &&
+    b.outputs.every(isBlockPort) &&
+    Array.isArray(b.modules) &&
+    b.modules.every(isModule) &&
+    Array.isArray(b.cables) &&
+    b.cables.every(isCable) &&
+    isGroups(b.groups) &&
+    isArea(b.frame)
+  );
+}
 
 /**
  * Read a saved patch. Throws an Error with a message fit to show the user when the
@@ -32,22 +85,8 @@ export function parseDocument(text: string): PatchDocument {
     throw new Error("This patch was saved by an older version of Gridelle, from before the voice area, and cannot be opened.");
   }
 
-  const modulesOk =
-    Array.isArray(data.modules) &&
-    data.modules.every(
-      (m) =>
-        isRecord(m) &&
-        typeof m.id === "string" &&
-        typeof m.type === "string" &&
-        Number.isInteger(m.x) &&
-        Number.isInteger(m.y) &&
-        isNumberMap(m.params) &&
-        (m.name === undefined || typeof m.name === "string") &&
-        (m.bypassed === undefined || typeof m.bypassed === "boolean") &&
-        (m.text === undefined || typeof m.text === "string") &&
-        (m.precords === undefined || (isRecord(m.precords) && Object.values(m.precords).every((b) => typeof b === "boolean"))),
-    );
-  const cablesOk = Array.isArray(data.cables) && data.cables.every((c) => isRecord(c) && isPortRef(c.from) && isPortRef(c.to));
+  const modulesOk = Array.isArray(data.modules) && data.modules.every(isModule);
+  const cablesOk = Array.isArray(data.cables) && data.cables.every(isCable);
   const pagesOk =
     Array.isArray(data.pages) &&
     data.pages.every(
@@ -56,9 +95,8 @@ export function parseDocument(text: string): PatchDocument {
         typeof p.name === "string" &&
         Array.isArray(p.knobs) &&
         p.knobs.length === KNOBS_PER_PAGE &&
-        p.knobs.every((k) => k === null || (isRecord(k) && typeof k.module === "string" && typeof k.param === "string")),
+        p.knobs.every((k) => k === null || isKnobAssignment(k)),
     );
-  const isText = (value: unknown) => typeof value === "string";
   const isCount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
   const samplesOk =
     data.samples === undefined ||
@@ -77,18 +115,8 @@ export function parseDocument(text: string): PatchDocument {
               (s.kind === "tape" && isCount(s.seconds)) ||
               (s.kind === "wavetable" && isText(s.bank)))),
       ));
-  const isArea = (area: unknown) =>
-    isRecord(area) &&
-    Number.isInteger(area.x) &&
-    Number.isInteger(area.y) &&
-    Number.isInteger(area.width) &&
-    Number.isInteger(area.height) &&
-    (area.width as number) >= 0 &&
-    (area.height as number) >= 0;
   const areaOk = isArea(data.voiceArea);
-  const groupsOk =
-    data.groups === undefined ||
-    (Array.isArray(data.groups) && data.groups.every((g) => isRecord(g) && isText(g.id) && isArea(g.area) && typeof g.size === "number"));
+  const groupsOk = isGroups(data.groups);
   const voicing = data.voicing;
   const voicingOk =
     voicing === undefined ||
@@ -126,4 +154,32 @@ export function exportFolderName(name: string): string {
     .replace(/[^A-Za-z0-9_-]/g, "")
     .slice(0, 40);
   return cleaned || "Gridelle_Patch";
+}
+
+/** File extension for a Block in the library. The same as `EXTENSION` in `blocks.rs`. */
+export const BLOCK_EXTENSION = "gridelle-block";
+
+/** A Block as the library keeps it: the module, with what it holds. */
+export function serializeBlock(module: ModuleInstance): string {
+  return JSON.stringify({ version: DOCUMENT_VERSION, kind: "block", module }, null, 2) + "\n";
+}
+
+/**
+ * A Block from the library. Throws an Error with a message fit to show the user when the
+ * text is not one this version can read. The first saved were of version 4.
+ */
+export function parseBlock(text: string): ModuleInstance {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not a Gridelle Block.");
+  }
+  if (!isRecord(data) || data.kind !== "block" || typeof data.version !== "number") throw new Error("This file is not a Gridelle Block.");
+  if (data.version > DOCUMENT_VERSION) throw new Error("This Block was saved by a newer version of Gridelle.");
+  const module = data.module;
+  if (!isModule(module) || !isRecord(module) || module.type !== "block" || !isBlockContent(module.block)) {
+    throw new Error("This Block's file is damaged and cannot be read.");
+  }
+  return module as unknown as ModuleInstance;
 }

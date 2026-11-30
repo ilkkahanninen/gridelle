@@ -148,6 +148,8 @@ export interface ConstantFeed {
 export interface KnobBinding {
   module: ResolvedModule;
   param: ParamDef;
+  /** What the screen calls it, when not by its module's name and the setting's (a Block's knob). */
+  label?: { module: string; setting: string };
 }
 
 export interface ResolvedPage {
@@ -274,7 +276,9 @@ export function analyze(edited: PatchDocument): Analysis {
       error("bad-group", `A unison group runs from ${MIN_UNISON} to ${MAX_UNISON} copies.`, group.id);
     } else if (parent === null) {
       error("misplaced", "A unison group lies across the edge of the voice area: move it into the voices or out of them.", group.id);
-    } else if (groups.some((other) => overlaps(other.group.area, group.area))) {
+    } else if (parent !== VOICE && parent !== MAIN) {
+      error("misplaced", "A Block that holds a unison group is in a unison group, and a group cannot be in another.", group.id);
+    } else if (group.parent === undefined && groups.some((other) => other.group.parent === undefined && overlaps(other.group.area, group.area))) {
       error("misplaced", "Two unison groups lie on each other: a group cannot be in another.", group.id);
     } else {
       groups.push({ group, parent, inward: [], outward: [] });
@@ -294,8 +298,18 @@ export function analyze(edited: PatchDocument): Analysis {
     } else if (byId.has(instance.id) || ids.has(instance.id)) {
       error("duplicate-id", `Two modules share the id "${instance.id}".`, instance.id);
     } else {
-      const container = containerAt(resolvedDoc, tileArea(doc, instance)!);
       const inVoices = placement(doc, instance) === "inside";
+      // One from a Block is in its Block's container, said outright: in a group that is not
+      // to be (one in a group), the compiler has said so, and it is taken to be where that is.
+      const resolvable = (key: ContainerKey) => key === MAIN || key === VOICE || groups.some((g) => g.group.id === key);
+      const container =
+        instance.container === undefined
+          ? containerAt(resolvedDoc, tileArea(doc, instance)!)
+          : resolvable(instance.container)
+            ? instance.container
+            : inVoices
+              ? VOICE
+              : MAIN;
       const synced = def.syncPd && doc.cables.some((c) => c.to.module === instance.id && c.to.port === SYNC_INPUT);
       byId.set(instance.id, {
         instance,
@@ -655,7 +669,7 @@ export function analyze(edited: PatchDocument): Analysis {
         return null;
       }
       assigned.add(key);
-      return { module, param };
+      return { module, param, ...(knob.label ? { label: knob.label } : {}) };
     }),
   }));
   // A page with no knob in use is not exported: the Organelle steps through those that have one.
@@ -675,8 +689,9 @@ export function analyze(edited: PatchDocument): Analysis {
     pages = pages.slice(0, 1);
   }
 
-  // What is said of a right channel's copy is said of its original, once.
-  const originals = new Map(doc.modules.filter((m) => m.as).map((m) => [m.id, m.as!]));
+  // What is said of a right channel's copy is said of its original, once, and what is said of
+  // a module a Block holds is said of the Block (its message names both).
+  const originals = new Map(doc.modules.filter((m) => m.as || m.origin).map((m) => [m.id, m.origin?.id ?? m.as!]));
   const said = new Set<string>();
   const told = diagnostics
     .map((d) => (d.module && originals.has(d.module) ? { ...d, module: originals.get(d.module) } : d))

@@ -76,14 +76,23 @@ function copiesIn(analysis: Analysis, container: string): number {
 
 /** The patch's cost on the Organelle, from its analysis. A module with no measured cost counts as nothing. */
 export function estimateFromAnalysis(analysis: Analysis): CpuEstimate {
-  // A right channel's copy (stereo) is counted with its original, as a second copy of it.
+  // A right channel's copy (stereo) is counted with its original, as a second copy of it, and
+  // what a Block holds with the Block, as one part (its copies being those of its busiest).
   const byModule = new Map<ModuleId, CostPart>();
+  const copiesOf = new Map<ModuleId, number>();
   for (const { instance, def, container, pd } of analysis.modules) {
     const copies = copiesIn(analysis, container);
     const cost = pd === def.syncPd ? (COSTS[def.type + SYNCED_COST] ?? COSTS[def.type]) : COSTS[def.type];
-    const id = instance.as ?? instance.id;
-    const part = byModule.get(id) ?? { module: id, name: moduleName(instance, def), copies: 0, percent: 0 };
-    byModule.set(id, { ...part, copies: part.copies + copies, percent: part.percent + copies * (cost ?? 0) * ORGANELLE_PER_SAW });
+    const id = instance.origin?.id ?? instance.as ?? instance.id;
+    const part = byModule.get(id) ?? { module: id, name: instance.origin?.name ?? moduleName(instance, def), copies: 0, percent: 0 };
+    // A module and its stereo copy add up their copies; a Block's modules run side by side.
+    const own = (copiesOf.get(instance.as ?? instance.id) ?? 0) + copies;
+    copiesOf.set(instance.as ?? instance.id, own);
+    byModule.set(id, {
+      ...part,
+      copies: instance.origin ? Math.max(part.copies, own) : part.copies + copies,
+      percent: part.percent + copies * (cost ?? 0) * ORGANELLE_PER_SAW,
+    });
   }
   const parts = [...byModule.values()].sort((a, b) => b.percent - a.percent);
   const voices = analysis.copies * (COSTS[VOICE_COST] ?? 0) * ORGANELLE_PER_SAW;
@@ -128,7 +137,7 @@ export function costBenchPlan(): CostBenchModule[] {
     const [type, pd] = synced ? [def.type + SYNCED_COST, def.syncPd!] : [def.type, def.pd];
     return { type, pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
   };
-  // A comment has nothing to run.
-  const modules = moduleDefs.filter((def) => !def.comment).flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
+  // A comment has nothing to run, and a Block runs what it holds.
+  const modules = moduleDefs.filter((def) => !def.comment && !def.block).flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
   return [...modules, { type: VOICE_COST, pd: VOICE_ABSTRACTION, inlets: ["control"], args: "" }];
 }

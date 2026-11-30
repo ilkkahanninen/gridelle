@@ -96,6 +96,7 @@
     "type": "scope",
     "pd": "ge-scope",
     "inlets": [
+      "main",
       "main"
     ],
     "args": "0 -1"

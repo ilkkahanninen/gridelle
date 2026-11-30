@@ -73,6 +73,11 @@ export interface ParamDef {
    */
   options?: string[];
   /**
+   * The order the settings pane lists `options` in, as their indexes, when it is not theirs:
+   * an option put first later keeps its index, which saved patches hold (a Scope's Auto hold).
+   */
+  order?: number[];
+  /**
    * A number typed in the settings pane instead of turned on a knob: no knob on the tile
    * and no input of its own (the Constant's Value). The tile shows the value.
    */
@@ -157,7 +162,7 @@ export interface ModuleDef {
    */
   sample?: "writes" | "follows" | "wavetable";
   /**
-   * The editor draws what comes in at this module's first input (a Scope). The compiler
+   * The editor draws what comes in at this module's inputs (a Scope, two). The compiler
    * numbers such modules and passes the abstraction that number and the voice it is in
    * (-1 outside the voices), after its id: see `ge-scope`.
    */
@@ -194,4 +199,10 @@ export interface ModuleDef {
    * and `height` is the tile's height with a single pair.
    */
   growsWithInputs?: boolean;
+  /**
+   * A Block: its ports, knobs and size come from the insides each instance holds
+   * (`ModuleInstance.block`, `blockDef`), and it has no abstraction of its own, since the
+   * compiler puts its insides in its place (`compiler/blocks.ts`). This one is an empty Block.
+   */
+  block?: boolean;
 }

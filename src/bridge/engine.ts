@@ -45,12 +45,13 @@ export interface PreviewEngine {
    */
   levels(): Promise<[number, number, number, number]>;
   /**
-   * What a Scope module shows. `slot` is the scope's number less one; the answer is the
-   * last `length` samples it tapped as `columns` pairs of lowest and highest, left to
-   * right (fewer while there is less to show). With `trigger` the window starts where the
-   * signal last rose through its middle, so a steady wave stands still.
+   * What a Scope module shows. `slot` is the scope's number less one; the answer is, for
+   * each of its two inputs, the last `length` samples it tapped as `columns` pairs of lowest
+   * and highest, left to right (fewer while there is less to show), the two over the same
+   * stretch. With `trigger` the window starts where the first input last rose through its
+   * middle (the second's, when the first is flat), so a steady wave stands still.
    */
-  scope(slot: number, length: number, columns: number, trigger: boolean): Promise<number[]>;
+  scope(slot: number, length: number, columns: number, trigger: boolean): Promise<number[][]>;
   /** Subscribe to patch output. Resolves to an unsubscribe function. */
   onEvent(handler: (event: PdEvent) => void): Promise<() => void>;
 }
@@ -61,7 +62,7 @@ const desktopEngine: PreviewEngine = {
   send: (recv, ...atoms) => invoke("engine_send", { recv, atoms }),
   setVolume: (volume) => invoke("engine_set_volume", { volume }),
   levels: () => invoke<[number, number, number, number]>("engine_levels"),
-  scope: (slot, length, columns, trigger) => invoke<number[]>("engine_scope", { slot, length, columns, trigger }),
+  scope: (slot, length, columns, trigger) => invoke<number[][]>("engine_scope", { slot, length, columns, trigger }),
   onEvent: (handler) => listen<PdEvent>("pd-event", (e) => handler(e.payload)),
 };
 

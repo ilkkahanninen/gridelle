@@ -1,9 +1,10 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
 import { groupsOf } from "../core/model/area";
+import { blockProblem } from "../core/model/block";
 import * as ops from "../core/model/ops";
 import { runCommand, type Command } from "../state/commands";
-import { useEditor } from "../state/store";
+import { useEditor, viewOf } from "../state/store";
 import { isTextField } from "../ui/textField";
 
 /**
@@ -40,6 +41,10 @@ async function build(): Promise<void> {
   const group = await item("Put in Unison Group", "group", "CmdOrCtrl+G", false);
   const ungroup = await item("Ungroup", "ungroup", "CmdOrCtrl+Shift+G", false);
   const bypass = await item("Bypass", "bypass", "CmdOrCtrl+B", false);
+  const make = await item("Make Block", "makeBlock", "CmdOrCtrl+Alt+G", false);
+  const unpack = await item("Unpack Block", "unpackBlock", "CmdOrCtrl+Alt+Shift+G", false);
+  const open = await item("Open Block", "openBlock", "CmdOrCtrl+Down", false);
+  const close = await item("Close Block", "closeBlock", "CmdOrCtrl+Up", false);
 
   const menu = await Menu.new({
     items: [
@@ -87,6 +92,11 @@ async function build(): Promise<void> {
           await separator(),
           group,
           ungroup,
+          await separator(),
+          make,
+          unpack,
+          open,
+          close,
         ],
       }),
       await Submenu.new({ text: "View", items: [await PredefinedMenuItem.new({ item: "Fullscreen" })] }),
@@ -99,15 +109,25 @@ async function build(): Promise<void> {
   await menu.setAsAppMenu();
 
   // What applies to the selection is greyed out without one, and grouping where it cannot be done.
-  let shown = { any: false, modules: false, groupable: false, grouped: false };
+  let shown = { any: false, modules: false, groupable: false, grouped: false, block: false, inside: false, blockable: false };
   const update = () => {
-    const { doc, selection } = useEditor.getState();
+    const state = useEditor.getState();
+    const { selection, selectedPort, path } = state;
+    const doc = viewOf(state);
+    const [one] = selection;
     const now = {
-      any: selection.size > 0,
+      any: selection.size > 0 || !!selectedPort,
       modules: doc.modules.some((m) => selection.has(m.id)),
       groupable: ops.wrapProblem(doc, selection) === null,
       grouped: groupsOf(doc).some((g) => selection.has(g.id)),
+      block: selection.size === 1 && doc.modules.some((m) => m.id === one && m.block),
+      inside: path.length > 0,
+      blockable: blockProblem(doc, selection) === null,
     };
+    if (now.blockable !== shown.blockable) void make.setEnabled(now.blockable);
+    if (now.block !== shown.block) void unpack.setEnabled(now.block);
+    if (now.block !== shown.block) void open.setEnabled(now.block);
+    if (now.inside !== shown.inside) void close.setEnabled(now.inside);
     if (now.any !== shown.any) {
       void duplicate.setEnabled(now.any);
       void remove.setEnabled(now.any);

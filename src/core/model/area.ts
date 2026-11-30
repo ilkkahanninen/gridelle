@@ -1,7 +1,7 @@
 import { UNISON_SHELF, VOICE_SHELF } from "../modules/registry";
 import { visibleDef } from "../modules/shape";
-import type { PortDef } from "../modules/types";
-import type { Area, ModuleInstance, PatchDocument, PortRef, UnisonGroup } from "./types";
+import type { ModuleDef, PortDef } from "../modules/types";
+import { BLOCK_OUT, type Area, type BlockPort, type ModuleInstance, type PatchDocument, type PortRef, type UnisonGroup } from "./types";
 
 /*
  * The voice area. A patch runs in two places: once for all of it, and once in every voice.
@@ -58,8 +58,16 @@ export function placementOf(area: Area, tile: Area): Placement {
   return overlaps(area, tile) ? "across" : "outside";
 }
 
-/** Where a module's tile lies; `null` for a module of a type that does not exist. */
-export function placement(doc: Pick<PatchDocument, "cables" | "voiceArea">, module: ModuleInstance): Placement | null {
+/**
+ * Where a module's tile lies; `null` for a module of a type that does not exist. One whose
+ * container is said outright (`ModuleInstance.container`, from a Block) is where that is.
+ */
+export function placement(doc: Pick<PatchDocument, "cables" | "voiceArea" | "groups">, module: ModuleInstance): Placement | null {
+  if (module.container !== undefined) {
+    const group = groupsOf(doc).find((g) => g.id === module.container);
+    const at = group ? groupParent(doc, group) : module.container;
+    return at === VOICE ? "inside" : "outside";
+  }
   const tile = tileArea(doc, module);
   return tile && placementOf(doc.voiceArea, tile);
 }
@@ -91,7 +99,8 @@ const hasCells = (area: Area) => area.width > 0 && area.height > 0;
  */
 export function containerAt(doc: Pick<PatchDocument, "voiceArea" | "groups">, tile: Area, skip?: string): ContainerKey | null {
   for (const group of groupsOf(doc)) {
-    if (group.id === skip) continue;
+    // A group that came out of a Block is where its Block was, not where its cells are.
+    if (group.id === skip || group.parent !== undefined) continue;
     const where = placementOf(group.area, tile);
     if (where === "inside") return group.id;
     if (where === "across") return null;
@@ -103,6 +112,7 @@ export function containerAt(doc: Pick<PatchDocument, "voiceArea" | "groups">, ti
 
 /** The container a module is in; `null` on a border, or for a module of a type that does not exist. */
 export function containerOf(doc: Pick<PatchDocument, "cables" | "voiceArea" | "groups">, module: ModuleInstance): ContainerKey | null {
+  if (module.container !== undefined) return module.container;
   const tile = tileArea(doc, module);
   return tile && containerAt(doc, tile);
 }
@@ -110,14 +120,47 @@ export function containerOf(doc: Pick<PatchDocument, "cables" | "voiceArea" | "g
 /**
  * The outputs on a container's shelf, by the `module` a cable from one names: the voice
  * area's (`VOICE_NOTES.module`, "voices") or a unison group's (its id). `null` for anything else.
+ * In a Block's document the voice area is the Block's frame, and its shelf holds the Block's
+ * inputs (`PatchDocument.blockView`).
  */
-export function shelfPorts(doc: Pick<PatchDocument, "groups">, module: string): readonly PortDef[] | null {
-  if (module === VOICE_NOTES.module) return VOICE_SHELF;
+/**
+ * Whether a module may be in a container (`null` being across an edge): one that runs once
+ * is outside the voices and the groups, and a Block that holds a group is not in a group.
+ * In a Block's frame everything is in the frame, and one that runs once may be there too,
+ * the Block being where it runs.
+ */
+export function mayBeIn(doc: Pick<PatchDocument, "blockView" | "groups">, module: { def: Pick<ModuleDef, "place">; groups: boolean }, at: ContainerKey | null): boolean {
+  if (at === null) return false;
+  const inGroup = groupsOf(doc).some((g) => g.id === at);
+  if (inGroup && (module.groups || module.def.place === "outside")) return false;
+  if (doc.blockView) return at !== MAIN;
+  return at === MAIN || module.def.place !== "outside";
+}
+
+export function shelfPorts(doc: Pick<PatchDocument, "groups" | "blockView">, module: string): readonly PortDef[] | null {
+  if (module === VOICE_NOTES.module) return doc.blockView ? shelfDefs(doc.blockView.inputs) : VOICE_SHELF;
   return groupsOf(doc).some((g) => g.id === module) ? UNISON_SHELF : null;
 }
 
+/** A Block's ports as the definitions of a shelf's ports, one array per array of ports. */
+const asPorts = new WeakMap<readonly BlockPort[], PortDef[]>();
+function shelfDefs(ports: readonly BlockPort[]): PortDef[] {
+  let defs = asPorts.get(ports);
+  if (!defs) {
+    defs = ports.map((p) => ({ id: p.id, label: p.label, hint: p.hint, ...(p.kind ? { kind: p.kind } : {}) }));
+    asPorts.set(ports, defs);
+  }
+  return defs;
+}
+
+/** The inputs on the right shelf of a Block's frame: its outputs (`BLOCK_OUT`). `null` anywhere else. */
+export function outputShelfPorts(doc: Pick<PatchDocument, "blockView">, module: string): readonly PortDef[] | null {
+  return doc.blockView && module === BLOCK_OUT ? shelfDefs(doc.blockView.outputs) : null;
+}
+
 /** Where a group is: in the voice area or out of it; `null` across its edge. */
-export function groupParent(doc: Pick<PatchDocument, "voiceArea">, group: Pick<UnisonGroup, "area">): ContainerKey | null {
+export function groupParent(doc: Pick<PatchDocument, "voiceArea">, group: Pick<UnisonGroup, "area" | "parent">): ContainerKey | null {
+  if (group.parent !== undefined) return group.parent;
   if (!hasCells(doc.voiceArea)) return MAIN;
   const where = placementOf(doc.voiceArea, group.area);
   return where === "inside" ? VOICE : where === "outside" ? MAIN : null;

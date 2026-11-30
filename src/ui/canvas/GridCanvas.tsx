@@ -1,12 +1,16 @@
+import { blockDef, defOf } from "../../core/modules/block";
 import { addNearCentre } from "./addNearCentre";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { containerOf, groupParent, groupsOf, isVoiceNotes, placement, shelfPorts, VOICE, VOICE_NOTES } from "../../core/model/area";
+import { containerOf, groupParent, groupsOf, isVoiceNotes, outputShelfPorts, placement, shelfPorts, VOICE, VOICE_NOTES } from "../../core/model/area";
+import { addBlockPort, blockDocument, NEW_PORT, withBlockDocument } from "../../core/model/block";
 import * as ops from "../../core/model/ops";
-import type { Area, Cable, ModuleId, PortRef, UnisonGroup } from "../../core/model/types";
+import { BLOCK_OUT, type Area, type Cable, type ModuleId, type PortRef, type UnisonGroup } from "../../core/model/types";
 import { getModuleDef } from "../../core/modules/registry";
 import { visibleDef } from "../../core/modules/shape";
-import { useEditor } from "../../state/store";
+import { useEditor, useView, viewOf } from "../../state/store";
+import { libraryEntry } from "../../state/library";
 import { gridPointer, useUi } from "../../state/ui";
+import { BlockPath } from "./BlockPath";
 import { CableLayer } from "./CableLayer";
 import {
   CELL,
@@ -19,7 +23,7 @@ import {
   type Point,
 } from "./geometry";
 import { ModuleTile } from "./ModuleTile";
-import { GroupArea, gripped, notesPortPoint, shelfPortPoint, VoiceArea, type AreaGrip } from "./VoiceArea";
+import { BlockFrame, GroupArea, gripped, notesPortPoint, rightShelfPortPoint, shelfPortPoint, VoiceArea, type AreaGrip } from "./VoiceArea";
 import "./canvas.css";
 
 interface TileDrag {
@@ -74,7 +78,9 @@ export function portUnder(clientX: number, clientY: number): ops.PortTarget | nu
 }
 
 export function GridCanvas() {
-  const doc = useEditor((s) => s.doc);
+  // What is shown: the patch, or the insides of the Block open.
+  const doc = useView((v) => v);
+  const selectedPort = useEditor((s) => s.selectedPort);
   // A comment being written in that has gone (deleted, undone) is not being written in any
   // more, before its id can be given to something else.
   useEffect(() => {
@@ -205,8 +211,8 @@ export function GridCanvas() {
           if (shiftClick) useEditor.getState().toggleSelected(id);
           return;
         }
-        const { selection, apply } = useEditor.getState();
-        apply((d) => ops.moveModules(d, selection, drag.delta, drag.leave));
+        const { selection, applyView } = useEditor.getState();
+        applyView((d) => ops.moveModules(d, selection, drag.delta, drag.leave));
       },
     );
   }, []);
@@ -217,7 +223,7 @@ export function GridCanvas() {
     e.stopPropagation();
     e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
-    const origin = ops.containerRect(useEditor.getState().doc, key);
+    const origin = ops.containerRect(viewOf(useEditor.getState()), key);
     if (!origin) return;
     let drag: AreaDrag | null = null;
     track(
@@ -241,7 +247,7 @@ export function GridCanvas() {
           return;
         }
         const { area } = drag;
-        useEditor.getState().apply((d) => {
+        useEditor.getState().applyView((d) => {
           const from = ops.containerRect(d, key);
           if (!from) return d;
           return grip === "move" ? ops.moveContainer(d, key, { x: area.x - from.x, y: area.y - from.y }) : ops.resizeContainer(d, key, area);
@@ -255,7 +261,8 @@ export function GridCanvas() {
       if (e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
-      const { doc: current, apply } = useEditor.getState();
+      const { applyView: apply } = useEditor.getState();
+      const current = viewOf(useEditor.getState());
       // Grabbing a patched input picks the cable up by that end.
       const detached =
         side === "in" ? (current.cables.find((c) => c.to.module === module && c.to.port === port) ?? null) : null;
@@ -276,12 +283,32 @@ export function GridCanvas() {
           useUi.setState({ cableDrag: null });
           if (cancelled) return;
           if (!moved) {
+            // A click on a port of the open Block's selects it, for its settings.
+            if (current.blockView && (module === VOICE_NOTES.module || module === BLOCK_OUT)) {
+              if (port !== NEW_PORT) useEditor.getState().selectPort(port);
+              return;
+            }
             // A click, not a drag: an input that can follow the played note is switched over.
             if (side === "in") apply((d) => ops.togglePrecord(d, module, port));
             return;
           }
           const target = portUnder(up.clientX, up.clientY);
           const valid = target && target.side !== anchorSide;
+          // Dropped on a shelf's slot of the open Block: a new port like the one the cable is from.
+          if (valid && target.port === NEW_PORT && current.blockView) {
+            const { path } = useEditor.getState();
+            let made: string | null = null;
+            useEditor.getState().apply((d) => {
+              const view = blockDocument(d, path);
+              if (!view) return d;
+              const base = detached ? withBlockDocument(d, path, ops.disconnect(view, detached)) : d;
+              const result = addBlockPort(base, path, target.side === "out" ? "in" : "out", anchor);
+              made = result.port;
+              return result.port ? result.doc : d;
+            });
+            if (made) useEditor.getState().selectPort(made);
+            return;
+          }
           apply((d) => {
             const base = detached ? ops.disconnect(d, detached) : d;
             if (!valid) return base;
@@ -334,7 +361,7 @@ export function GridCanvas() {
         const right = Math.max(start.x, current.x);
         const top = Math.min(start.y, current.y);
         const bottom = Math.max(start.y, current.y);
-        const now = useEditor.getState().doc;
+        const now = viewOf(useEditor.getState());
         const hit = now.modules.filter((m) => {
           const def = visibleDef(now, m);
           if (!def) return false;
@@ -364,11 +391,15 @@ export function GridCanvas() {
       const rect = viewportRef.current!.getBoundingClientRect();
       return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
     };
-    const def = getModuleDef(placing);
+    // A Block from the library is a copy of one, which lands as a paste does.
+    const library = libraryEntry(placing);
+    const def = library ? blockDef(library.module) : getModuleDef(placing);
     if (!def) return;
     // The ghost shows where the module will land: the cell under the pointer, or the nearest free one.
-    const landing = (e: PointerEvent) =>
-      ops.findFreeCell(useEditor.getState().doc, placing, cellCentredOn(toWorld(e.clientX, e.clientY), def));
+    const landing = (e: PointerEvent) => {
+      const near = cellCentredOn(toWorld(e.clientX, e.clientY), def);
+      return library ? near : ops.findFreeCell(viewOf(useEditor.getState()), placing, near);
+    };
     // The port being aimed at stays the target for as long as the pointer is where the port
     // was found: the preview may slide that port's tile aside to show the room being made.
     let held: { target: ops.PortTarget; rect: DOMRect } | null = null;
@@ -387,8 +418,8 @@ export function GridCanvas() {
     };
     // Held over a port of another module, it is cabled to that port and lands beside it.
     const aim = (e: PointerEvent): Ghost => {
-      const target = portAimedAt(e);
-      const plan = target && ops.planPortDrop(useEditor.getState().doc, placing, target);
+      const target = library ? null : portAimedAt(e);
+      const plan = target && ops.planPortDrop(viewOf(useEditor.getState()), placing, target);
       return target && plan ? { cell: plan.at, drop: { target, plan } } : { cell: landing(e), drop: null };
     };
     const move = (e: PointerEvent) => setGhost(overCanvas(e) ? aim(e) : null);
@@ -397,7 +428,8 @@ export function GridCanvas() {
       const editor = useEditor.getState();
       if (overCanvas(e)) {
         const { cell, drop } = aim(e);
-        if (drop) editor.addModuleAtPort(placing, drop.target);
+        if (library) editor.paste({ modules: [library.module], cables: [] }, cell);
+        else if (drop) editor.addModuleAtPort(placing, drop.target);
         else {
           const id = editor.addModule(placing, cell);
           // A new comment is there to be written in.
@@ -471,7 +503,8 @@ export function GridCanvas() {
     return shown.groups?.find((g) => g.id === group.id)?.area ?? group.area;
   };
 
-  const ghostDef = placing ? getModuleDef(placing) : undefined;
+  const placingBlock = libraryEntry(placing);
+  const ghostDef = placing ? (placingBlock ? blockDef(placingBlock.module) : getModuleDef(placing)) : undefined;
   const drop = (ghostDef && ghost?.drop) || null;
 
   // A drop that needs room, or a container resized onto tiles beside it, moves tiles aside.
@@ -505,6 +538,12 @@ export function GridCanvas() {
         const group = groupsOf(doc).find((g) => g.id === ref.module);
         return index < 0 ? null : shelfPortPoint(group ? groupShownAt(group) : shownArea, index);
       }
+      // An output of the open Block: an input on its frame's right shelf.
+      const right = side === "in" ? outputShelfPorts(doc, ref.module) : null;
+      if (right) {
+        const index = right.findIndex((p) => p.id === ref.port);
+        return index < 0 ? null : rightShelfPortPoint(shownArea, index);
+      }
       const module = doc.modules.find((m) => m.id === ref.module);
       const def = module && visibleDef(doc, module);
       if (!module || !def) return null;
@@ -522,7 +561,7 @@ export function GridCanvas() {
       const shelf = shelfPorts(doc, cable.from.module);
       if (shelf) return shelf.find((p) => p.id === cable.from.port)?.hint ?? "mod";
       const module = doc.modules.find((m) => m.id === cable.from.module);
-      return getModuleDef(module?.type ?? "")?.outputs.find((p) => p.id === cable.from.port)?.hint ?? "audio";
+      return (module && defOf(module))?.outputs.find((p) => p.id === cable.from.port)?.hint ?? "audio";
     },
     [doc.modules, doc.groups],
   );
@@ -570,7 +609,20 @@ export function GridCanvas() {
       onPointerLeave={() => (gridPointer.at = null)}
     >
       <div className="world" style={{ transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})` }}>
-        {doc.voiceArea.width > 0 && doc.voiceArea.height > 0 && (
+        {doc.blockView && (
+          <BlockFrame
+            name={doc.name}
+            area={shownArea}
+            blocked={areaBlocked && areaDrag?.key === ops.VOICE_AREA}
+            inputs={shelfPorts(doc, VOICE_NOTES.module) ?? []}
+            outputs={outputShelfPorts(doc, BLOCK_OUT) ?? []}
+            connected={{ inputs: connectedByModule.get(VOICE_NOTES.module) ?? NONE, outputs: connectedByModule.get(BLOCK_OUT) ?? NONE }}
+            selected={selectedPort}
+            onGrip={onAreaGrip}
+            onPortPointerDown={onPortPointerDown}
+          />
+        )}
+        {!doc.blockView && doc.voiceArea.width > 0 && doc.voiceArea.height > 0 && (
           <VoiceArea
             area={shownArea}
             blocked={areaBlocked && areaDrag?.key === ops.VOICE_AREA}
@@ -637,6 +689,7 @@ export function GridCanvas() {
           />
         )}
       </div>
+      <BlockPath />
 
       {doc.modules.length === 0 && (
         <p className="canvas-empty">Drag a module in from above to start a patch.</p>

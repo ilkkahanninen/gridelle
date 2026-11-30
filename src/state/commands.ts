@@ -1,6 +1,7 @@
 import { exportToOrganelle, newPatch, savePatch, sendToOrganelle } from "./actions";
 import { copySelection, cutSelection, duplicateSelection, pasteClipboard } from "./clipboard";
-import { useEditor } from "./store";
+import { closeBlock, openBlock } from "./blocks";
+import { useEditor, viewOf } from "./store";
 import { MODULE_SEARCH_ID, showSidePane } from "./ui";
 
 /** What the keyboard shortcuts and the menu bar both do. */
@@ -21,6 +22,10 @@ export type Command =
   | "group"
   | "ungroup"
   | "bypass"
+  | "openBlock"
+  | "closeBlock"
+  | "makeBlock"
+  | "unpackBlock"
   | "find";
 
 const RUN: Record<Command, () => void> = {
@@ -39,11 +44,19 @@ const RUN: Record<Command, () => void> = {
   delete: () => useEditor.getState().deleteSelection(),
   selectAll: () => {
     const editor = useEditor.getState();
-    editor.select(editor.doc.modules.map((m) => m.id));
+    editor.select(viewOf(editor).modules.map((m) => m.id));
   },
   group: () => void useEditor.getState().wrapSelection(),
   ungroup: () => void useEditor.getState().ungroupSelection(),
   bypass: () => useEditor.getState().bypassSelection(),
+  openBlock: () => {
+    const editor = useEditor.getState();
+    const [one] = editor.selection;
+    if (editor.selection.size === 1 && viewOf(editor).modules.some((m) => m.id === one && m.block)) openBlock(one);
+  },
+  closeBlock: () => closeBlock(),
+  makeBlock: () => void useEditor.getState().blockSelection(),
+  unpackBlock: () => void useEditor.getState().unpackSelection(),
   find: () => {
     const field = document.getElementById(MODULE_SEARCH_ID);
     if (field instanceof HTMLInputElement) {

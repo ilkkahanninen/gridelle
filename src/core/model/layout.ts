@@ -1,5 +1,5 @@
-import { getModuleDef } from "../modules/registry";
-import { contains, containerAt, groupParent, groupsOf, interior, MAIN, overlaps, tileArea } from "./area";
+import { defOf, holdsGroups } from "../modules/block";
+import { mayBeIn, VOICE, contains, containerAt, groupParent, groupsOf, interior, overlaps, tileArea } from "./area";
 import type { Area, ModuleId, ModuleInstance, PatchDocument } from "./types";
 
 /*
@@ -212,10 +212,11 @@ export function layoutAllowed(doc: PatchDocument): boolean {
     if (groupParent(doc, group) === null) return false;
     if (groups.some((other) => other !== group && overlaps(other.area, group.area))) return false;
   }
+  // In a Block's frame a group is in the frame.
+  if (doc.blockView && groups.some((g) => groupParent(doc, g) !== VOICE)) return false;
   return doc.modules.every((m) => {
     const rect = tileArea(doc, m);
-    if (!rect) return true;
-    const at = containerAt(doc, rect);
-    return at !== null && !(at !== MAIN && getModuleDef(m.type)?.place === "outside");
+    const def = defOf(m);
+    return !rect || !def || mayBeIn(doc, { def, groups: holdsGroups(m) }, containerAt(doc, rect));
   });
 }

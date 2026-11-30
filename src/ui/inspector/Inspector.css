@@ -195,3 +195,10 @@
   font: 13px/19px ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
   resize: vertical;
 }
+
+/* A Block's port: its buttons in a row. */
+.inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

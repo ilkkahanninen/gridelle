@@ -4,6 +4,8 @@ import { moduleDefs } from "../../core/modules/registry";
 import { searchModules } from "../../core/modules/search";
 import { visiblePairs } from "../../core/modules/shape";
 import type { Category, ModuleDef, PortDef } from "../../core/modules/types";
+import { blockDef } from "../../core/modules/block";
+import { deleteFromLibrary, LIBRARY_PREFIX, useLibrary, type LibraryEntry } from "../../state/library";
 import { MODULE_SEARCH_ID, useUi } from "../../state/ui";
 import { addNearCentre } from "../canvas/addNearCentre";
 import { GLYPHS } from "./glyphs";
@@ -61,6 +63,39 @@ function ModuleCard({ def, active }: { def: ModuleDef; active: boolean }) {
   );
 }
 
+/** A Block of the library: a card like a module's, dropped as a copy, with a button to delete it. */
+function LibraryCard({ entry, active }: { entry: LibraryEntry; active: boolean }) {
+  const def = blockDef(entry.module);
+  return (
+    <span className="palette-library">
+      <button
+        className={`palette-item category-utility${active ? " palette-item-active" : ""}`}
+        title={`${describe({ ...def, name: entry.name })}`}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          useUi.setState({ placing: LIBRARY_PREFIX + entry.path });
+        }}
+      >
+        <span className="palette-card">
+          <Ports ports={def.inputs} side="in" />
+          <svg className="palette-glyph" viewBox="0 0 28 20" aria-hidden="true">
+            <path d={GLYPHS.block} />
+          </svg>
+          <Ports ports={def.outputs} side="out" />
+        </span>
+        <span className="palette-name">{entry.name}</span>
+      </button>
+      <button type="button" className="palette-library-delete" aria-label={`Delete ${entry.name} from the library`} title="Delete from the library" onClick={() => void deleteFromLibrary(entry)}>
+        ×
+      </button>
+    </span>
+  );
+}
+
+/** The browser's group of the library's Blocks, after the kinds of module. */
+const LIBRARY = "library";
+
 /**
  * The module browser, a strip above the grid: pick a kind of module on the left, or search
  * for one (⌘F), then press and drag one onto the grid, or click it to drop it near the
@@ -68,12 +103,14 @@ function ModuleCard({ def, active }: { def: ModuleDef; active: boolean }) {
  */
 export function Palette() {
   const placing = useUi((s) => s.placing);
-  const [category, setCategory] = useState<Category>("source");
+  const library = useLibrary((s) => s.blocks);
+  const [category, setCategory] = useState<Category | typeof LIBRARY>("source");
   const [query, setQuery] = useState("");
   const found = useMemo(() => searchModules(query), [query]);
   const searching = query.trim() !== "";
+  const inLibrary = !searching && category === LIBRARY;
   const group = GROUPS.find((g) => g.category === category) ?? GROUPS[0];
-  const shown = searching ? found : group.defs;
+  const shown = searching ? found : inLibrary ? [] : group.defs;
 
   return (
     <nav className="palette" aria-label="Modules">
@@ -104,8 +141,8 @@ export function Palette() {
         {GROUPS.map((g) => (
           <button
             key={g.category}
-            className={`palette-category category-${g.category}${!searching && g === group ? " palette-category-selected" : ""}`}
-            aria-pressed={!searching && g === group}
+            className={`palette-category category-${g.category}${!searching && !inLibrary && g === group ? " palette-category-selected" : ""}`}
+            aria-pressed={!searching && !inLibrary && g === group}
             onClick={() => {
               setCategory(g.category);
               setQuery("");
@@ -115,6 +152,18 @@ export function Palette() {
             {CATEGORY_NAMES[g.category]}
           </button>
         ))}
+        <button
+          className={`palette-category category-library${inLibrary ? " palette-category-selected" : ""}`}
+          aria-pressed={inLibrary}
+          title="Blocks saved in the library, for any patch"
+          onClick={() => {
+            setCategory(LIBRARY);
+            setQuery("");
+          }}
+        >
+          <span className="palette-swatch" />
+          Blocks
+        </button>
       </div>
       <div
         className="palette-modules"
@@ -126,6 +175,11 @@ export function Palette() {
         {shown.map((def) => (
           <ModuleCard key={def.type} def={def} active={placing === def.type} />
         ))}
+        {inLibrary &&
+          library.map((entry) => <LibraryCard key={entry.path} entry={entry} active={placing === LIBRARY_PREFIX + entry.path} />)}
+        {inLibrary && library.length === 0 && (
+          <p className="palette-none">No Blocks in the library yet: select a Block and press Save to library in the settings pane.</p>
+        )}
         {searching && found.length === 0 && <p className="palette-none">No module matches “{query.trim()}”.</p>}
       </div>
     </nav>

@@ -1,7 +1,7 @@
+import { defOf } from "../../core/modules/block";
 import { useEffect } from "react";
 import * as ops from "../../core/model/ops";
 import { MAX_PAGES } from "../../core/model/types";
-import { getModuleDef } from "../../core/modules/registry";
 import { armKnob, cancelAssign } from "../../state/assign";
 import { useEditor } from "../../state/store";
 import { useUi } from "../../state/ui";
@@ -81,7 +81,7 @@ export function KnobPages() {
       <ol className={`pages-knobs page-color-${index}`}>
         {page.knobs.map((knob, k) => {
           const module = knob && modules.find((m) => m.id === knob.module);
-          const def = module && getModuleDef(module.type);
+          const def = module && defOf(module);
           const param = def?.params.find((p) => p.id === knob?.param);
           const armed = assigning?.page === index && assigning.knob === k;
           return (

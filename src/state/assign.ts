@@ -26,6 +26,11 @@ export function assignToArmed(module: ModuleId, param: string): boolean {
   const slot = useUi.getState().assigning;
   if (!slot) return false;
   const editor = useEditor.getState();
+  // Inside a Block a knob goes on the Organelle through the Block: put it on the Block first.
+  if (editor.path.length > 0) {
+    useUi.setState({ assigning: null });
+    return true;
+  }
   const before = editor.doc;
   editor.apply((doc) => ops.assignKnob(doc, slot, { module, param }));
   const after = useEditor.getState().doc;

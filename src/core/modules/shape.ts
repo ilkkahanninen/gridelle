@@ -1,6 +1,6 @@
+import { defOf } from "./block";
 import type { Cable, ModuleInstance, PatchDocument } from "../model/types";
 import { commentLayout } from "../model/comment";
-import { getModuleDef } from "./registry";
 import type { ModuleDef } from "./types";
 
 /**
@@ -55,7 +55,7 @@ function withSize(def: ModuleDef, width: number, height: number): ModuleDef {
  * The compiler never uses this: the Pd abstraction always has every input.
  */
 export function visibleDef(doc: Pick<PatchDocument, "cables">, module: ModuleInstance): ModuleDef | undefined {
-  const def = getModuleDef(module.type);
+  const def = defOf(module);
   if (def?.comment) {
     const { width, height } = commentLayout(module.text ?? "");
     return withSize(def, width, height);

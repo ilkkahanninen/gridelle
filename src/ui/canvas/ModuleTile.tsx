@@ -1,3 +1,4 @@
+import { openBlock } from "../../state/blocks";
 import { CommentTile } from "./CommentTile";
 import { memo, useRef, useState } from "react";
 import * as ops from "../../core/model/ops";
@@ -51,7 +52,7 @@ function ValueField({ module, param, value, onDone }: { module: ModuleInstance; 
     if (done.current) return;
     done.current = true;
     const typed = text === null ? null : parseParam(param, text);
-    if (typed !== null) useEditor.getState().apply((doc) => ops.setParam(doc, module.id, param.id, typed));
+    if (typed !== null) useEditor.getState().applyView((doc) => ops.setParam(doc, module.id, param.id, typed));
     onDone();
   };
   return (
@@ -85,7 +86,8 @@ function ParamKnob({ module, param, size, name = param.label }: { module: Module
   // The knob page and Organelle knob (0–3) that play this parameter, as one number so that
   // the selector's result compares equal from edit to edit; -1 for none.
   const slot = useEditor((s) => {
-    const found = ops.findAssignment(s.doc, module.id, param.id);
+    // Knob pages name the patch's modules: inside a Block, none are on them.
+    const found = s.path.length > 0 ? null : ops.findAssignment(s.doc, module.id, param.id);
     return found ? found.page * KNOBS_PER_PAGE + found.knob : -1;
   });
   const page = Math.floor(slot / KNOBS_PER_PAGE);
@@ -131,7 +133,7 @@ function ParamKnob({ module, param, size, name = param.label }: { module: Module
         onChange={(position) =>
           useEditor
             .getState()
-            .apply((doc) => ops.setParam(doc, module.id, param.id, fromNormalized(param, position)), `param:${module.id}:${param.id}`)
+            .applyView((doc) => ops.setParam(doc, module.id, param.id, fromNormalized(param, position)), `param:${module.id}:${param.id}`)
         }
       />
       {hardwareKnob > 0 && (
@@ -246,6 +248,7 @@ export const ModuleTile = memo(function ModuleTile({
   if (narrow) classes.push("tile-narrow");
   const rows = def.layout === "rows";
   if (rows) classes.push("tile-rows");
+  if (def.tap) classes.push("tile-tap");
   // Below the name is the first row: a narrow tile whose first row has a knob (the
   // Attenuator, the Knob) has no room there for the picture. A typed value is shown there
   // instead of it on a tile with no knobs (the Constant's); the Knob's are in the settings pane.
@@ -265,6 +268,15 @@ export const ModuleTile = memo(function ModuleTile({
       }}
       data-module={module.id}
       onPointerDown={(e) => onTilePointerDown(e, module.id)}
+      // A Block opens with a double-click, but not on its ports or knobs, which have their own.
+      onDoubleClick={
+        def.block
+          ? (e) => {
+              if (!(e.target as HTMLElement).closest(".port, .tile-knob")) openBlock(module.id);
+            }
+          : undefined
+      }
+      title={def.block ? "Double-click to open it" : undefined}
     >
       <div className="tile-name">
         {!narrow && <Glyph type={def.type} className="tile-glyph-name" />}

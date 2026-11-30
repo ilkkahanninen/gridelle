@@ -79,6 +79,7 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   compressor: "dynamics",
   limiter: "dynamics",
   comment: "note label text annotation",
+  block: "subpatch submodule macro",
 };
 
 /** The words of a text, in lower case without accents: "Low-pass" is "low" and "pass". */

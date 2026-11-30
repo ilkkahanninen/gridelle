@@ -1,6 +1,7 @@
 import { isStereo } from "../model/types";
 import { containerOf, groupParent, groupsOf, placement } from "../model/area";
-import { notesAtOnce, voicingOf, type PatchDocument } from "../model/types";
+import { DOCUMENT_VERSION, notesAtOnce, voicingOf, type BlockContent, type BlockPort, type PatchDocument } from "../model/types";
+import { defOf } from "../modules/block";
 import { getModuleDef } from "../modules/registry";
 
 /**
@@ -13,6 +14,44 @@ import { getModuleDef } from "../modules/registry";
  * and the samples, which are loaded when it starts. A module's own name counts only
  * while the patch shows it.
  */
+/**
+ * What of a Block's insides is in the patch: as for the patch, all but values and positions,
+ * and its ports (whose names the Organelle's screen shows for a knob on a page).
+ */
+function blockStructure(content: BlockContent): unknown {
+  const inside: PatchDocument = {
+    version: DOCUMENT_VERSION,
+    name: "",
+    voices: 1,
+    voiceArea: content.frame,
+    modules: content.modules,
+    cables: content.cables,
+    ...(content.groups ? { groups: content.groups } : {}),
+    pages: [],
+  };
+  const port = (p: BlockPort) => [p.id, p.label, p.knob ? [p.knob.module, p.knob.param] : null];
+  return [
+    content.inputs.map(port),
+    content.outputs.map(port),
+    groupsOf(inside).map((g) => [g.id, g.size]),
+    content.modules
+      .filter((m) => !getModuleDef(m.type)?.comment)
+      .map((m) => [
+        m.id,
+        m.type,
+        containerOf(inside, m),
+        m.bypassed ? 1 : 0,
+        (defOf(m)?.params ?? []).filter((p) => p.argument).map((p) => m.params[p.id] ?? p.default),
+        Object.entries(m.precords ?? {})
+          .filter(([, enabled]) => !enabled)
+          .map(([p]) => p)
+          .sort(),
+        m.block ? blockStructure(m.block) : null,
+      ]),
+    content.cables.map((c) => [c.from.module, c.from.port, c.to.module, c.to.port]),
+  ];
+}
+
 export function structureKey(doc: PatchDocument): string {
   // A module's own name is in the patch where one of its settings is on a knob: the
   // Organelle's screen names it. Elsewhere a name changes nothing that is exported.
@@ -40,6 +79,7 @@ export function structureKey(doc: PatchDocument): string {
         .filter(([, enabled]) => !enabled)
         .map(([port]) => port)
         .sort(),
+      m.block ? blockStructure(m.block) : null,
     ]),
     doc.cables.map((c) => [c.from.module, c.from.port, c.to.module, c.to.port]),
     // The pages that are exported: those with a knob in use, each under its name or its number.

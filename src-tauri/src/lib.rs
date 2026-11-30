@@ -4,6 +4,7 @@ pub mod samples;
 pub mod wavetable;
 pub mod organelle;
 pub mod presets;
+pub mod blocks;
 pub mod quit;
 
 use std::collections::HashMap;
@@ -89,7 +90,7 @@ fn engine_set_volume(state: State<EngineState>, volume: f32) -> Result<(), Strin
 
 /// What the Scope module on `slot` shows: see `Engine::scope`.
 #[tauri::command]
-fn engine_scope(state: State<EngineState>, slot: usize, length: usize, columns: usize, trigger: bool) -> Result<Vec<f32>, String> {
+fn engine_scope(state: State<EngineState>, slot: usize, length: usize, columns: usize, trigger: bool) -> Result<Vec<Vec<f32>>, String> {
     Ok(state.get()?.scope(slot, length, columns.min(4096), trigger))
 }
 
@@ -139,6 +140,29 @@ fn presets_folder(app: AppHandle) -> Result<String, String> {
 #[tauri::command(async)]
 fn preset_delete(app: AppHandle, path: String) -> Result<(), String> {
     presets::delete(&presets_dir(&app)?, &path)
+}
+
+/// The Block library: a folder of its own beside the presets.
+fn blocks_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(presets_dir(app)?.join("Blocks"))
+}
+
+/// The Blocks in the library, each with its file's contents.
+#[tauri::command(async)]
+fn blocks_list(app: AppHandle) -> Result<Vec<blocks::LibraryBlock>, String> {
+    blocks::list(&blocks_dir(&app)?)
+}
+
+/// Save a Block in the library under `name` and answer its path. Fails with "exists" when
+/// there is one of that name already, unless `overwrite` is set.
+#[tauri::command(async)]
+fn block_save(app: AppHandle, name: String, contents: String, overwrite: bool) -> Result<String, String> {
+    blocks::save(&blocks_dir(&app)?, &name, &contents, overwrite)
+}
+
+#[tauri::command(async)]
+fn block_delete(app: AppHandle, path: String) -> Result<(), String> {
+    blocks::delete(&blocks_dir(&app)?, &path)
 }
 
 /// A single path component made only of characters that are safe in a patch folder.
@@ -234,6 +258,9 @@ pub fn run() {
             preset_save,
             preset_delete,
             presets_folder,
+            blocks_list,
+            block_save,
+            block_delete,
             presets_seed,
             read_text_file,
             export_patch,

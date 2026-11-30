@@ -178,6 +178,79 @@ export const stereoTools: PatchDocument = voiced({
 }, ["ge4", "ge5", "ge6", "ge7", "ge8", "ge9", "ge10", "ge11"]);
 
 /**
+ * Blocks: each voice's saw through a Fat Filter Block (a Low-pass into a Soft Clip, its
+ * Cutoff on the Block as a knob), and the voices through a Space Block outside them, which
+ * holds a reverb and so gives stereo, its Mix on the Block. Both knobs are on a page.
+ */
+export const blocks: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Blocks",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    {
+      id: "ge2",
+      type: "block",
+      name: "Fat Filter",
+      x: 2,
+      y: 0,
+      params: {},
+      block: {
+        inputs: [
+          { id: "p1", label: "In", hint: "audio" },
+          { id: "p2", label: "Cutoff", hint: "mod", knob: { module: "ge1", param: "cutoff" } },
+        ],
+        outputs: [{ id: "p3", label: "Out", hint: "audio" }],
+        modules: [
+          { id: "ge1", type: "filter-lp", x: 1, y: 1, params: { cutoff: 1500, res: 0.3 } },
+          { id: "ge2", type: "shaper-soft", x: 4, y: 1, params: { drive: 6 } },
+        ],
+        cables: [
+          { from: { module: "in", port: "p1" }, to: { module: "ge1", port: "in" } },
+          { from: { module: "in", port: "p2" }, to: { module: "ge1", port: "cutoff" } },
+          { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+          { from: { module: "ge2", port: "out" }, to: { module: "out", port: "p3" } },
+        ],
+        frame: { x: 0, y: 0, width: 8, height: 6 },
+      },
+    },
+    { id: "ge4", type: "amp", x: 4, y: 0, params: {} },
+    { id: "ge5", type: "env-adsr", x: 0, y: 3, params: { release: 100 } },
+    {
+      id: "ge6",
+      type: "block",
+      name: "Space",
+      x: 6,
+      y: 0,
+      params: {},
+      block: {
+        inputs: [
+          { id: "p1", label: "In", hint: "audio" },
+          { id: "p2", label: "Mix", hint: "mod", knob: { module: "ge1", param: "mix" } },
+        ],
+        outputs: [{ id: "p3", label: "Out", hint: "audio" }],
+        modules: [{ id: "ge1", type: "fx-reverb", x: 1, y: 1, params: { decay: 0.4, mix: 0.3 } }],
+        cables: [
+          { from: { module: "in", port: "p1" }, to: { module: "ge1", port: "in" } },
+          { from: { module: "in", port: "p2" }, to: { module: "ge1", port: "mix" } },
+          { from: { module: "ge1", port: "out" }, to: { module: "out", port: "p3" } },
+        ],
+        frame: { x: 0, y: 0, width: 5, height: 5 },
+      },
+    },
+    { id: "ge7", type: "audio-out", x: 8, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "p1" } },
+    { from: { module: "ge2", port: "p3" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "cv" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "p1" } },
+    { from: { module: "ge6", port: "p3" }, to: { module: "ge7", port: "in" } },
+  ],
+  pages: [{ name: "Blocks", knobs: [{ module: "ge2", param: "p2" }, { module: "ge6", param: "p2" }, null, null] }],
+}, ["ge6", "ge7"]);
+
+/**
  * Multiband: the voices split at 120 Hz by a 2-way crossover, and what is above that in
  * three by a 3-way one, the mid band driven through a Soft Clip and the high one turned
  * down, all four added up again in a Mixer.
@@ -544,8 +617,9 @@ export const mathAndLogic: PatchDocument = voiced({
 }, ["ge9"]);
 
 /**
- * Three Scopes on a plain synth voice: one on the oscillator and one on the envelope,
- * inside the voices, and one outside them, on what is heard: the voices added up.
+ * Three Scopes on a plain synth voice: one on the oscillator, with the envelope at its
+ * second input, and one on the envelope, inside the voices, and one outside them, on what
+ * is heard: the voices added up.
  */
 export const scoped: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
@@ -565,6 +639,7 @@ export const scoped: PatchDocument = voiced({
     { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge5", port: "in" } },
     { from: { module: "ge1", port: "out" }, to: { module: "ge6", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge6", port: "in2" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge7", port: "in" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge8", port: "in" } },
   ],
@@ -1118,6 +1193,7 @@ export const fixtures = {
   "stereo-chain": stereoChain,
   "stereo-tools": stereoTools,
   multiband,
+  blocks,
   "sources-and-filters": sourcesAndFilters,
   shapers,
   "bare-oscillator": bareOscillator,

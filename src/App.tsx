@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { startPresets } from "./state/presets";
+import { refreshLibrary } from "./state/library";
 import { cancelAssign } from "./state/assign";
 import { installMenu } from "./bridge/menu";
 import { runCommand, type Command } from "./state/commands";
@@ -53,16 +54,26 @@ function useShortcuts() {
         run("paste");
       } else if (command && key === "d") {
         run("duplicate");
+      } else if (command && e.altKey && e.code === "KeyG") {
+        // Option and G types another letter on a Mac: the key itself is what counts.
+        run(e.shiftKey ? "unpackBlock" : "makeBlock");
       } else if (command && key === "g") {
         run(e.shiftKey ? "ungroup" : "group");
       } else if (command && key === "b") {
         run("bypass");
+      } else if (command && key === "arrowdown") {
+        run("openBlock");
+      } else if (command && key === "arrowup") {
+        run("closeBlock");
       } else if (key === "delete" || key === "backspace") {
         run("delete");
       } else if (key === "escape" && useUi.getState().assigning) {
         cancelAssign();
       } else if (key === "escape" && !useUi.getState().placing && !useUi.getState().cableDrag) {
-        useEditor.getState().clearSelection();
+        // With nothing selected, out of the Block open.
+        const { selection, selectedCable, selectedPort, path } = useEditor.getState();
+        if (selection.size === 0 && !selectedCable && !selectedPort && path.length > 0) run("closeBlock");
+        else useEditor.getState().clearSelection();
       }
     };
     // The menu bar's Cut, Copy and Paste are the system's, for text; on the patch they arrive
@@ -102,6 +113,7 @@ function App() {
   useEffect(() => startPreviewSync(), []);
   // The presets that come with the editor are files in the presets folder from its first run on.
   useEffect(() => void startPresets(), []);
+  useEffect(() => void refreshLibrary(), []);
   // The desktop app's menu bar; nothing in a plain browser.
   useEffect(() => void installMenu(), []);
   // Quitting or closing the window with unsaved changes asks first; nothing in a plain browser.

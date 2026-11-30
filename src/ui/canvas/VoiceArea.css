@@ -126,3 +126,36 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* A Block, open: the same panel, tinted, with a shelf on each side: its inputs on the left,
+   its outputs on the right, and a slot at the end of each that makes a new one. */
+.container-block {
+  --block: #4fb3a9;
+  background: color-mix(in srgb, var(--block) 16%, rgb(0 0 0 / 0.3));
+}
+
+.container-block .voice-area-header {
+  padding-left: 24px;
+}
+
+.container-block .voice-area-title {
+  color: color-mix(in srgb, var(--block) 60%, var(--text));
+}
+
+.container-shelf-right {
+  border-radius: 0 0 30px 0;
+}
+
+.container-shelf-new .port-dot {
+  border-style: dashed;
+  background: transparent;
+}
+
+.container-shelf-new .port-label {
+  font-weight: 700;
+}
+
+.container-shelf-selected .port-label {
+  color: var(--accent);
+  font-weight: 600;
+}

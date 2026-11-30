@@ -1,3 +1,4 @@
+import { defOf } from "../../core/modules/block";
 import { useEffect, useState } from "react";
 import { groupsOf, placement } from "../../core/model/area";
 import * as ops from "../../core/model/ops";
@@ -12,17 +13,21 @@ import {
   voicingOf,
   type ModuleInstance,
   type NotePriority,
+  type PatchDocument,
   type UnisonGroup,
   type Voicing,
 } from "../../core/model/types";
 import { MAX_COMMENT } from "../../core/model/comment";
 import { MODULE_DOCS } from "../../core/modules/docs";
-import { getModuleDef, SYNC_INPUT, SYNC_MODE_PARAM } from "../../core/modules/registry";
+import { SYNC_INPUT, SYNC_MODE_PARAM } from "../../core/modules/registry";
 import { wavetableGroups } from "../../core/wavetables/banks";
 import { visibleDef } from "../../core/modules/shape";
 import type { ModuleDef, ParamDef } from "../../core/modules/types";
 import { usePreview } from "../../state/preview";
-import { useEditor } from "../../state/store";
+import { blockAt, knobFor, moveBlockPort, renameBlockPort, setBlockKnob } from "../../core/model/block";
+import { openBlock } from "../../state/blocks";
+import { saveToLibrary } from "../../state/library";
+import { useEditor, useView, viewOf } from "../../state/store";
 import { describeSample } from "../samples/SamplesPane";
 import { precordText } from "../precordText";
 import "./Inspector.css";
@@ -37,7 +42,7 @@ function ChoiceRow({ module, param }: { module: ModuleInstance; param: ParamDef 
   // wavetable or a sound file, the sample modules a sound file or a tape. The one the
   // module is on is offered whatever it holds.
   const isSample = param.id === SAMPLE_PARAM;
-  const scans = isSample && getModuleDef(module.type)?.sample === "wavetable";
+  const scans = isSample && defOf(module)?.sample === "wavetable";
   const samples = useEditor((s) => (isSample ? s.doc.samples : undefined));
   const usable = (i: number) => {
     const kind = samples?.[i]?.kind;
@@ -51,17 +56,19 @@ function ChoiceRow({ module, param }: { module: ModuleInstance; param: ParamDef 
   const choose = (chosen: string) =>
     useEditor
       .getState()
-      .apply((doc) =>
+      .applyView((doc) =>
         chosen.startsWith(BANK) ? ops.setWavetable(doc, module.id, chosen.slice(BANK.length)) : ops.setParam(doc, module.id, param.id, Number(chosen)),
       );
-  const slots = param.options!.map(
-    (option, i) =>
+  const slots = (param.order ?? param.options!.map((_, i) => i)).map((i) => {
+    const option = param.options![i];
+    return (
       offered(i) && (
         <option key={option} value={i}>
           {text(option, i)}
         </option>
-      ),
-  );
+      )
+    );
+  });
   return (
     <div className="inspector-param inspector-choice">
       <label htmlFor={id}>{param.label}</label>
@@ -105,11 +112,11 @@ function EntryRow({ module, param }: { module: ModuleInstance; param: ParamDef }
           setText(e.target.value);
           const typed = Number(e.target.value.replace(",", "."));
           if (e.target.value.trim() !== "" && Number.isFinite(typed)) {
-            useEditor.getState().apply((doc) => ops.setParam(doc, module.id, param.id, typed), `param:${module.id}:${param.id}`);
+            useEditor.getState().applyView((doc) => ops.setParam(doc, module.id, param.id, typed), `param:${module.id}:${param.id}`);
           }
         }}
         // Leaving it shows what was set: within the range, and a number.
-        onBlur={() => setText(String(ops.paramValue(useEditor.getState().doc.modules.find((m) => m.id === module.id) ?? module, param.id)))}
+        onBlur={() => setText(String(ops.paramValue(viewOf(useEditor.getState()).modules.find((m) => m.id === module.id) ?? module, param.id)))}
       />
     </div>
   );
@@ -120,8 +127,8 @@ function EntryRow({ module, param }: { module: ModuleInstance; param: ParamDef }
  * whether its inputs follow the played note while nothing is patched into them.
  */
 function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleDef }) {
-  const cables = useEditor((s) => s.doc.cables);
-  const inVoices = useEditor((s) => placement(s.doc, module) === "inside");
+  const cables = useView((v) => v.cables);
+  const inVoices = useView((v) => placement(v, module) === "inside");
   const precordPorts = def.inputs.filter((p) => p.precord);
   // The sync choice does something only while a cable restarts the oscillator.
   const synced = cables.some((c) => c.to.module === module.id && c.to.port === SYNC_INPUT);
@@ -137,20 +144,20 @@ function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleD
           type="text"
           aria-label="Module name"
           value={module.name ?? ""}
-          placeholder={def.name}
+          placeholder={def.block ? "Block" : def.name}
           maxLength={MAX_MODULE_NAME}
           spellCheck={false}
           onChange={(e) =>
-            useEditor.getState().apply((doc) => ops.renameModule(doc, module.id, e.target.value), `module-name:${module.id}`)
+            useEditor.getState().applyView((doc) => ops.renameModule(doc, module.id, e.target.value), `module-name:${module.id}`)
           }
         />
-        {module.name?.trim() && <span className="inspector-type">{def.name}</span>}
+        {module.name?.trim() && <span className="inspector-type">{def.block ? "Block" : def.name}</span>}
         <button
           type="button"
           className={`inspector-bypass${module.bypassed ? " inspector-bypass-on" : ""}`}
           aria-pressed={!!module.bypassed}
           title={module.bypassed ? "Bypassed: not in the patch (⌘B)" : "Bypass: take out of the patch (⌘B)"}
-          onClick={() => useEditor.getState().apply((doc) => ops.toggleBypass(doc, new Set([module.id])))}
+          onClick={() => useEditor.getState().applyView((doc) => ops.toggleBypass(doc, new Set([module.id])))}
         >
           Bypass
         </button>
@@ -159,6 +166,17 @@ function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleD
       {MODULE_DOCS[def.type] && (
         <section className="inspector-doc">
           <p>{MODULE_DOCS[def.type]}</p>
+        </section>
+      )}
+
+      {def.block && (
+        <section className="inspector-actions">
+          <button type="button" className="button" onClick={() => openBlock(module.id)} title="Or double-click it, or ⌘↓">
+            Open
+          </button>
+          <button type="button" className="button" onClick={() => void saveToLibrary(module)} title="Keep a copy in the library, for any patch: the Blocks group of the module browser">
+            Save to library
+          </button>
         </section>
       )}
 
@@ -189,7 +207,7 @@ function ModuleInspector({ module, def }: { module: ModuleInstance; def: ModuleD
                   disabled={cabled}
                   checked={!cabled && (module.precords?.[port.id] ?? true)}
                   onChange={(e) =>
-                    useEditor.getState().apply((doc) => ops.setPrecord(doc, module.id, port.id, e.target.checked))
+                    useEditor.getState().applyView((doc) => ops.setPrecord(doc, module.id, port.id, e.target.checked))
                   }
                 />
                 <span>
@@ -289,7 +307,7 @@ function ChannelSettings() {
 
 /** A unison group: what it does, and how many copies it runs. */
 function GroupInspector({ group }: { group: UnisonGroup }) {
-  const apply = useEditor((s) => s.apply);
+  const applyView = useEditor((s) => s.applyView);
   return (
     <>
       <header className="inspector-title category-groups">
@@ -307,7 +325,7 @@ function GroupInspector({ group }: { group: UnisonGroup }) {
             min={MIN_UNISON}
             max={MAX_UNISON}
             value={group.size}
-            onChange={(e) => apply((doc) => ops.setGroupSize(doc, group.id, Math.round(Number(e.target.value))))}
+            onChange={(e) => applyView((doc) => ops.setGroupSize(doc, group.id, Math.round(Number(e.target.value))))}
           />
         </label>
       </section>
@@ -353,6 +371,108 @@ function PatchInspector() {
   );
 }
 
+/**
+ * The Block open, with nothing in it selected: its name, and how its ports are made. Its
+ * name is the Block's own, on the level it is on.
+ */
+function OpenBlockInspector() {
+  const path = useEditor((s) => s.path);
+  const block = useEditor((s) => blockAt(s.doc, s.path));
+  // Numbers, not an array: a selector's result is compared by identity.
+  const inputs = useView((v) => v.blockView?.inputs.length ?? 0);
+  const outputs = useView((v) => v.blockView?.outputs.length ?? 0);
+  if (!block) return null;
+  const rename = (name: string) =>
+    useEditor.getState().applyAt(path.slice(0, -1), (doc) => ops.renameModule(doc, block.id, name), `module-name:${block.id}`);
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return (
+    <>
+      <header className="inspector-title category-utility">
+        <span className="inspector-swatch" />
+        <input
+          className="heading-field inspector-name"
+          type="text"
+          aria-label="Block name"
+          value={block.name ?? ""}
+          placeholder="Block"
+          maxLength={MAX_MODULE_NAME}
+          spellCheck={false}
+          onChange={(e) => rename(e.target.value)}
+        />
+      </header>
+      <section className="inspector-doc">
+        <p>
+          {plural(inputs, "input")} on the left, {plural(outputs, "output")} on the right. A cable from a port inside dropped on a
+          shelf's + makes a port like it; from a setting's input, the Block gets its knob too.
+        </p>
+      </section>
+    </>
+  );
+}
+
+/** A port of the Block open, selected on its frame's shelf: its name, its knob, its place, or none. */
+function BlockPortInspector({ id }: { id: string }) {
+  const path = useEditor((s) => s.path);
+  const block = useEditor((s) => blockAt(s.doc, s.path));
+  const content = block?.block;
+  if (!content) return null;
+  const input = content.inputs.find((p) => p.id === id);
+  const port = input ?? content.outputs.find((p) => p.id === id);
+  if (!port) return null;
+  const list = input ? content.inputs : content.outputs;
+  const at = list.indexOf(port);
+  const apply = (edit: (doc: PatchDocument) => PatchDocument, key?: string) => useEditor.getState().apply(edit, key);
+  const knob = input ? knobFor(content, id) : undefined;
+  return (
+    <>
+      <header className="inspector-title category-utility">
+        <span className="inspector-swatch" />
+        <input
+          className="heading-field inspector-name"
+          type="text"
+          aria-label="Port name"
+          value={port.label}
+          maxLength={20}
+          spellCheck={false}
+          onChange={(e) => apply((doc) => renameBlockPort(doc, path, id, e.target.value), `port-name:${id}`)}
+        />
+        <span className="inspector-type">{input ? "Input" : "Output"}</span>
+      </header>
+      <section className="inspector-doc">
+        <p>
+          {input
+            ? "What is cabled to it on the Block comes in here. With nothing there, what it goes to inside is as if unpatched."
+            : "What is cabled to it here goes out of the Block from it."}
+        </p>
+      </section>
+      {input && (
+        <section>
+          <label className="inspector-check" title={knob ? undefined : "Cable it inside to a setting's input to give it that knob."}>
+            <input
+              type="checkbox"
+              disabled={!knob && !port.knob}
+              checked={!!port.knob}
+              onChange={(e) => apply((doc) => setBlockKnob(doc, path, id, e.target.checked))}
+            />
+            <span>Knob on the Block</span>
+          </label>
+        </section>
+      )}
+      <section className="inspector-actions">
+        <button type="button" className="button" disabled={at === 0} onClick={() => apply((doc) => moveBlockPort(doc, path, id, -1))}>
+          Move up
+        </button>
+        <button type="button" className="button" disabled={at === list.length - 1} onClick={() => apply((doc) => moveBlockPort(doc, path, id, 1))}>
+          Move down
+        </button>
+        <button type="button" className="button" onClick={() => useEditor.getState().deleteSelection()}>
+          Remove
+        </button>
+      </section>
+    </>
+  );
+}
+
 /** A comment: its text, the same as on its tile. */
 function CommentInspector({ module }: { module: ModuleInstance }) {
   return (
@@ -369,7 +489,7 @@ function CommentInspector({ module }: { module: ModuleInstance }) {
           maxLength={MAX_COMMENT}
           rows={5}
           spellCheck={false}
-          onChange={(e) => useEditor.getState().apply((doc) => ops.setCommentText(doc, module.id, e.target.value), `comment:${module.id}`)}
+          onChange={(e) => useEditor.getState().applyView((doc) => ops.setCommentText(doc, module.id, e.target.value), `comment:${module.id}`)}
         />
       </section>
     </>
@@ -378,9 +498,11 @@ function CommentInspector({ module }: { module: ModuleInstance }) {
 
 export function Inspector() {
   const selection = useEditor((s) => s.selection);
-  const modules = useEditor((s) => s.doc.modules);
-  const cables = useEditor((s) => s.doc.cables);
-  const groups = useEditor((s) => groupsOf(s.doc));
+  const selectedPort = useEditor((s) => s.selectedPort);
+  const inBlock = useEditor((s) => s.path.length > 0);
+  const modules = useView((v) => v.modules);
+  const cables = useView((v) => v.cables);
+  const groups = useView((v) => groupsOf(v));
   const selectedGroups = groups.filter((g) => selection.has(g.id));
   const selected = modules.filter((m) => selection.has(m.id));
   const single = selected.length === 1 && selectedGroups.length === 0 ? selected[0] : null;
@@ -402,6 +524,10 @@ export function Inspector() {
             {selected.length + selectedGroups.length} {selectedGroups.length > 0 ? "modules and groups" : "modules"} selected
           </h2>
         </header>
+      ) : selectedPort ? (
+        <BlockPortInspector id={selectedPort} />
+      ) : inBlock ? (
+        <OpenBlockInspector />
       ) : (
         <PatchInspector />
       )}

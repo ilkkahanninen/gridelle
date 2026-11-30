@@ -181,3 +181,34 @@
   font-size: 13px;
   white-space: nowrap;
 }
+
+/* A Block of the library: its card, and a button to take it out of the library on its corner. */
+.palette-library {
+  position: relative;
+  display: inline-flex;
+}
+
+.palette-library-delete {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  display: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.palette-library:hover .palette-library-delete {
+  display: block;
+}
+
+.palette-library-delete:hover {
+  color: var(--text);
+}

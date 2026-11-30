@@ -1,17 +1,17 @@
 //! What the Scope modules tap reaches the engine: the compiled `scoped` fixture, played in
 //! Pd with the extra output channels the preview gives it.
 //!
-//! Scope 1 is on the oscillator and scope 2 on the envelope, inside the voices, and show
-//! one voice: the one that got the latest note. Scope 3 is outside the voice area and shows
-//! what is heard.
+//! Scope 1 is on the oscillator, with the envelope at its second input, and scope 2 on the
+//! envelope, inside the voices, and show one voice: the one that got the latest note.
+//! Scope 3 is outside the voice area and shows what is heard.
 
 use std::path::PathBuf;
 
 use gridelle_lib::engine::pd::{Atom, Pd, PdEvent};
-use gridelle_lib::engine::scope::SLOTS;
+use gridelle_lib::engine::scope::{CHANNELS, SLOTS};
 
 const SAMPLE_RATE: u32 = 44_100;
-const OUTPUTS: usize = 2 + SLOTS;
+const OUTPUTS: usize = 2 + CHANNELS;
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -45,7 +45,9 @@ fn scopes_tap_the_first_voice_and_the_sum() {
 
     let host = pd.open(&repo().join("pd-lib/host.pd")).unwrap();
     let main = pd.open(&repo().join("tests/golden/scoped/main.pd")).expect("run `npm test` to generate the fixtures");
+    // Output channels: the first inputs of the scopes from the third, then their second inputs.
     let (oscillator, envelope, heard) = (2, 3, 4);
+    let second = 2 + SLOTS;
 
     // Before any note: the first voice's oscillator runs on the pitch 60, which it plays an
     // octave down as C3, its envelope is at zero, and nothing is heard.
@@ -53,6 +55,7 @@ fn scopes_tap_the_first_voice_and_the_sum() {
     assert!(peak(&rest[oscillator]) > 0.9, "scope 1 shows the idle oscillator, peak {}", peak(&rest[oscillator]));
     assert!((frequency(&rest[oscillator]) - 130.8).abs() < 4.0, "at C3, got {} Hz", frequency(&rest[oscillator]));
     assert_eq!(peak(&rest[envelope]), 0.0, "scope 2 shows the envelope at rest");
+    assert_eq!(peak(&rest[second]), 0.0, "and so does scope 1's second input");
     assert_eq!(peak(&rest[heard]), 0.0, "scope 3 shows silence");
     assert_eq!(peak(&rest[0]), 0.0, "and silence is what is heard");
 
@@ -65,6 +68,7 @@ fn scopes_tap_the_first_voice_and_the_sum() {
         assert!((shown - hertz).abs() < 5.0, "scope 1 shows note {pitch} at {hertz} Hz, got {shown}");
         let sustain = *held[envelope].last().unwrap();
         assert!((sustain - 0.6).abs() < 0.01, "scope 2 shows that note's envelope at its sustain, got {sustain}");
+        assert_eq!(held[second], held[envelope], "scope 1's second input shows the same envelope");
         pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(0.0)]);
         let released = render(&mut pd, 0.5);
         // A key going up does not move the scopes to another voice: the release is shown.
@@ -89,7 +93,7 @@ fn scopes_tap_the_first_voice_and_the_sum() {
     let audible = peak(&playing[0][11025..]);
     assert!((peak(tail(heard)) * 0.25 - audible).abs() < 0.01, "which is what goes to Audio Out at its level of 0.25: {} against {audible}", peak(tail(heard)));
     // The scope channels a patch does not use stay empty.
-    for unused in 5..OUTPUTS {
+    for unused in (5..OUTPUTS).filter(|&channel| channel != second) {
         assert_eq!(peak(&playing[unused]), 0.0, "output channel {} is not used", unused + 1);
     }
 

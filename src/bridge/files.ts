@@ -40,6 +40,26 @@ export const deletePreset = (path: string) => invoke<void>("preset_delete", { pa
 export const seedPresets = (examples: { name: string; contents: string }[], oldest: number): Promise<void> =>
   isTauri() ? invoke<void>("presets_seed", { examples, oldest }) : Promise.resolve();
 
+/** A Block in the library (`blocks.rs`): its name, its file, and the file as it is. */
+export interface LibraryFile {
+  name: string;
+  path: string;
+  contents: string;
+}
+
+/** The Blocks in the library. Outside the desktop app there is no library: none. */
+export const listLibraryBlocks = (): Promise<LibraryFile[]> =>
+  isTauri() ? invoke<LibraryFile[]>("blocks_list") : Promise.resolve([]);
+
+/**
+ * Save a Block in the library under `name` (see `presetFileName`). Rejects with `"exists"`
+ * when there is one of that name already and `overwrite` is false.
+ */
+export const saveLibraryBlock = (name: string, contents: string, overwrite: boolean): Promise<string> =>
+  isTauri() ? invoke<string>("block_save", { name, contents, overwrite }) : Promise.reject(DESKTOP_ONLY);
+
+export const deleteLibraryBlock = (path: string) => invoke<void>("block_delete", { path });
+
 /** Show the folder the presets are in, in the file manager. It is made if it is not there yet. */
 export async function showPresetFolder(): Promise<void> {
   await revealItemInDir(await invoke<string>("presets_folder"));

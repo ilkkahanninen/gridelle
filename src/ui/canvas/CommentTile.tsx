@@ -82,7 +82,7 @@ function CommentEditor({ module }: { module: ModuleInstance }) {
       // The grid would take a press here for a drag or a marquee.
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      onChange={(e) => useEditor.getState().apply((doc) => ops.setCommentText(doc, module.id, e.target.value), `comment:${module.id}`)}
+      onChange={(e) => useEditor.getState().applyView((doc) => ops.setCommentText(doc, module.id, e.target.value), `comment:${module.id}`)}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();

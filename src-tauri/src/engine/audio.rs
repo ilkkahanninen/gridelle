@@ -50,7 +50,7 @@ const INPUT_MAX_LAG: usize = 8_192;
 
 /// Output channels Pd renders: left and right for the audio device, then one for each scope.
 /// The host stand-in sends what the Scope modules tap to those.
-const PD_OUTPUTS: usize = 2 + scope::SLOTS;
+const PD_OUTPUTS: usize = 2 + scope::CHANNELS;
 
 /// The samples of an open audio input, read by the output callback.
 type InputFeed = rtrb::Consumer<f32>;
@@ -194,9 +194,9 @@ impl Engine {
         self.shared.levels.each_ref().map(|level| f32::from_bits(level.swap(0, Ordering::Relaxed)))
     }
 
-    /// What the Scope module on `slot` (counted from 0) shows: its last `length` samples as
-    /// `columns` pairs of (lowest, highest). See `ScopeStore::picture`.
-    pub fn scope(&self, slot: usize, length: usize, columns: usize, trigger: bool) -> Vec<f32> {
+    /// What the Scope module on `slot` (counted from 0) shows: for each of its inputs, its
+    /// last `length` samples as `columns` pairs of (lowest, highest). See `ScopeStore::picture`.
+    pub fn scope(&self, slot: usize, length: usize, columns: usize, trigger: bool) -> Vec<Vec<f32>> {
         self.scopes.picture(slot, length, columns, trigger)
     }
 

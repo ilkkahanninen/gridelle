@@ -1,3 +1,5 @@
+import type { SignalHint } from "../modules/types";
+
 /** Bumped whenever the saved document shape changes incompatibly. */
 export const DOCUMENT_VERSION = 4;
 /**
@@ -48,7 +50,59 @@ export interface ModuleInstance {
    * voice's pitch/gate/velocity when it has no cable, unless set to `false` here.
    */
   precords?: Record<string, boolean>;
+  /** A Block's insides (`ModuleDef.block`): its modules, cables and ports. See `model/block.ts`. */
+  block?: BlockContent;
+  /**
+   * The container the module runs in, said outright rather than by where its tile lies: the
+   * container of the Block it was in. Only in the document the compiler builds from
+   * (`compiler/blocks.ts`), never in a saved patch.
+   */
+  container?: string;
+  /**
+   * The outermost Block a module was in, for naming it in diagnostics and the CPU estimate.
+   * Only in the document the compiler builds from (`compiler/blocks.ts`).
+   */
+  origin?: { id: ModuleId; name: string };
 }
+
+/**
+ * One of a Block's ports: a row of its tile, and a place on a shelf of its frame inside, the
+ * inputs on the left and the outputs on the right. It is made by example (`ops.addBlockPort`):
+ * its name and kind are those of the inner port first cabled to it.
+ */
+export interface BlockPort {
+  /** `p<n>`, unique among the Block's inputs and outputs. */
+  id: string;
+  label: string;
+  hint: SignalHint;
+  /** A port that carries notes, not a signal. */
+  kind?: "notes";
+  /**
+   * Inputs only: an inner module's setting shown as this row's knob, its value turned from
+   * either side. The input beside it is cabled inside to that setting's input.
+   */
+  knob?: KnobAssignment;
+}
+
+/**
+ * A Block's insides: a patch of its own, in its own cells and with its own module ids, run
+ * where the Block's tile is. Shelf cables name the pseudo-modules `BLOCK_IN` (from an input,
+ * `from.module`) and `BLOCK_OUT` (to an output, `to.module`).
+ */
+export interface BlockContent {
+  inputs: BlockPort[];
+  outputs: BlockPort[];
+  modules: ModuleInstance[];
+  cables: Cable[];
+  groups?: UnisonGroup[];
+  /** The container drawn round the insides when the Block is open: its border holds the shelves. */
+  frame: Area;
+}
+
+/** The pseudo-module of a Block's inputs, in its shelf cables. */
+export const BLOCK_IN = "in";
+/** The pseudo-module of a Block's outputs, in its shelf cables. */
+export const BLOCK_OUT = "out";
 
 export interface PortRef {
   module: ModuleId;
@@ -70,6 +124,12 @@ export interface Cable {
 export interface KnobAssignment {
   module: ModuleId;
   param: string;
+  /**
+   * What the Organelle's screen calls the setting, when not by the module's name and the
+   * setting's: a Block's knob, an inner module's setting, goes by the Block's name and its
+   * port's. Only in the document the compiler builds from (`compiler/blocks.ts`).
+   */
+  label?: { module: string; setting: string };
 }
 
 export const KNOBS_PER_PAGE = 4;
@@ -157,6 +217,11 @@ export interface UnisonGroup {
   id: ModuleId;
   area: Area;
   size: number;
+  /**
+   * The container the group is in, said outright: that of the Block it was in. Only in the
+   * document the compiler builds from (`compiler/blocks.ts`).
+   */
+  parent?: string;
 }
 
 export const MIN_UNISON = 1;
@@ -188,6 +253,17 @@ export interface PatchDocument {
   pages: KnobPage[];
   /** The patch's samples by slot; `null` or a missing entry is an empty slot. */
   samples?: (SampleSlot | null)[];
+  /**
+   * Set on the document a Block's insides are edited in (`model/block.ts`): its voice area is
+   * the Block's frame, whose left shelf holds these inputs and right shelf these outputs.
+   * Never in a saved patch.
+   */
+  blockView?: {
+    inputs: BlockPort[];
+    outputs: BlockPort[];
+    /** The Block, or one it is in, is in a unison group: no group can be made in it. */
+    inGroup?: boolean;
+  };
 }
 
 export const MIN_VOICES = 1;

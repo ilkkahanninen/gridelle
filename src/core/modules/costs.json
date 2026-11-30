@@ -75,7 +75,7 @@
     "sample-hold": 0.12,
     "sample-player": 2.25,
     "sample-recorder": 0.89,
-    "scope": 0.01,
+    "scope": 0.03,
     "sequencer": 3.06,
     "shaper-cheby": 2.15,
     "shaper-crush": 0.7,

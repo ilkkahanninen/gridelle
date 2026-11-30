@@ -29,7 +29,7 @@ const DRONES: [&str; 3] = ["bare-oscillator", "voice-effects", "grains"];
 
 /// The fixtures whose two sides differ: stereo flows in them from a module that makes it.
 /// Every other one, stereo or mono, plays the same on both sides, to the sample.
-const WIDE: [&str; 5] = ["flavours", "grains", "stereo-chain", "stereo-tools", "voice-effects"];
+const WIDE: [&str; 6] = ["blocks", "flavours", "grains", "stereo-chain", "stereo-tools", "voice-effects"];
 
 /// How much of a signal is at `hz`, under a Hann window, so that a loud tone a few
 /// steps of the measurement away does not leak into it.

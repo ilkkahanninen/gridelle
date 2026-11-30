@@ -2,7 +2,7 @@ import * as ops from "../core/model/ops";
 import type { ModuleId } from "../core/model/types";
 import { visibleDef } from "../core/modules/shape";
 import { cellCentredOn, tileRect, viewShowing } from "../ui/canvas/geometry";
-import { useEditor } from "./store";
+import { useEditor, viewOf } from "./store";
 import { gridPointer, useUi } from "./ui";
 
 /**
@@ -13,7 +13,7 @@ let clip: ops.Clip | null = null;
 
 /** Move the view, if it has to, so that new modules are on show: there may be room for them only off to a side. */
 function show(ids: readonly ModuleId[]): void {
-  const { doc } = useEditor.getState();
+  const doc = viewOf(useEditor.getState());
   const rects = doc.modules.flatMap((m) => {
     const def = ids.includes(m.id) && visibleDef(doc, m);
     return def ? [tileRect(m, def)] : [];
@@ -30,8 +30,8 @@ function show(ids: readonly ModuleId[]): void {
 
 /** Copy the selected modules. With none selected, what was copied before stays. */
 export function copySelection(): boolean {
-  const { doc, selection } = useEditor.getState();
-  const copied = ops.copyModules(doc, selection);
+  const { selection } = useEditor.getState();
+  const copied = ops.copyModules(viewOf(useEditor.getState()), selection);
   if (copied) clip = copied;
   return !!copied;
 }

@@ -1,7 +1,7 @@
+import { defOf } from "../../core/modules/block";
 import { useEffect } from "react";
 import * as ops from "../../core/model/ops";
 import { MAX_TAPE_SECONDS, SAMPLE_PARAM, SAMPLE_SLOTS, sampleLetter, type SampleSlot } from "../../core/model/types";
-import { getModuleDef } from "../../core/modules/registry";
 import { wavetableBank, wavetableGroups } from "../../core/wavetables/banks";
 import {
   loadSample,
@@ -242,7 +242,7 @@ export function SamplesPane() {
   const slots = Array.from({ length: SAMPLE_SLOTS }, (_, slot) => slot);
   const free = slots.find((slot) => !ops.sampleAt({ samples }, slot));
   // The slots a Wavetable oscillator reads.
-  const scanned = new Set(modules.filter((m) => getModuleDef(m.type)?.sample === "wavetable").map((m) => ops.paramValue(m, SAMPLE_PARAM)));
+  const scanned = new Set(modules.filter((m) => defOf(m)?.sample === "wavetable").map((m) => ops.paramValue(m, SAMPLE_PARAM)));
   return (
     <ul className="sample-list category-sample">
       {slots.map((slot) => {

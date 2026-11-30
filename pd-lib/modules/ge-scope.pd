@@ -1,4 +1,4 @@
-#N canvas 0 0 620 300 12;
+#N canvas 0 0 620 330 12;
 #X obj 30 170 *~ 0;
 #X obj 30 20 inlet~;
 #X obj 30 220 throw~ ge-scope-\$2;
@@ -11,7 +11,10 @@
 #X obj 320 170 == \$3;
 #X obj 480 20 r \$1-time;
 #X obj 480 50 r \$1-range;
-#X text 30 260 Inlet: the signal to show. Arguments: id - scope number - voice number (-1 outside the voices).;
+#X text 30 290 Inlets: the signals to show \, In 1 and In 2. Arguments: id - scope number - voice number (-1 outside the voices).;
+#X obj 110 20 inlet~;
+#X obj 110 170 *~ 0;
+#X obj 110 250 throw~ ge-scope-\$2-2;
 #X connect 1 0 0 0;
 #X connect 0 0 2 0;
 #X connect 3 0 4 0;
@@ -22,3 +25,7 @@
 #X connect 8 0 6 0;
 #X connect 6 0 9 0;
 #X connect 9 0 0 1;
+#X connect 13 0 14 0;
+#X connect 14 0 15 0;
+#X connect 5 0 14 1;
+#X connect 9 0 14 1;

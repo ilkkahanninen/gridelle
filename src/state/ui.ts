@@ -41,6 +41,8 @@ interface UiState {
   assigning: KnobSlot | null;
   /** The pane that is open at each side of the window (see `ui/shell/SidePanes.tsx`), or `null`. */
   sidePanes: Record<PaneSide, SidePaneId | null>;
+  /** The view at each level out from the Block open, the patch's first, to go back to (`state/blocks.ts`). */
+  outerViews: View[];
   setView(view: View): void;
 }
 
@@ -54,6 +56,7 @@ export const useUi = create<UiState>((set) => ({
   assigning: null,
   // The editor starts with the presets to pick from.
   sidePanes: { left: "presets", right: null },
+  outerViews: [],
   setView: (view) => set({ view }),
 }));
 

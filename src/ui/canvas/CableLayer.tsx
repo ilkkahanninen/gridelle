@@ -1,10 +1,11 @@
 import { useMemo } from "react";
+import { flatSource, flattenBlocks } from "../../core/compiler/blocks";
 import { playedDocument } from "../../core/compiler/built";
 import { stereoFlow } from "../../core/compiler/stereo";
 import { sameCable } from "../../core/model/ops";
 import type { Cable, PortRef } from "../../core/model/types";
 import type { SignalHint } from "../../core/modules/types";
-import { useEditor } from "../../state/store";
+import { useEditor, useView } from "../../state/store";
 import { useUi } from "../../state/ui";
 import { cablePath, type Point } from "./geometry";
 import { portUnder } from "./GridCanvas";
@@ -26,14 +27,19 @@ interface Props {
  */
 export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPortPointerDown }: Props) {
   const selectedCable = useEditor((s) => s.selectedCable);
-  const modules = useEditor((s) => s.doc.modules);
-  // Which cables carry both channels, as the patch plays (bypassed modules out of it).
-  const docCables = useEditor((s) => s.doc.cables);
-  const mono = useEditor((s) => !!s.doc.mono);
+  const modules = useView((v) => v.modules);
+  // Which cables carry both channels, as the patch plays: bypassed modules out of it, and
+  // the Blocks flattened, a cable's source followed through their ports (`flatSource`).
+  const doc = useEditor((s) => s.doc);
+  const path = useEditor((s) => s.path);
   const flow = useMemo(() => {
-    const played = playedDocument(useEditor.getState().doc);
-    return stereoFlow({ mono, modules: played.modules, cables: played.cables });
-  }, [modules, docCables, mono]);
+    const flat = flattenBlocks(playedDocument(doc));
+    return stereoFlow({ mono: doc.mono, modules: flat.modules, cables: flat.cables });
+  }, [doc]);
+  const carriesStereo = (cable: Cable) => {
+    const from = flatSource(doc, path, cable.from);
+    return !!from && flow.carriesStereo({ from, to: cable.to });
+  };
   // A cable to or from a bypassed module carries nothing there.
   const bypassed = new Set(modules.filter((m) => m.bypassed).map((m) => m.id));
   const drag = useUi((s) => s.cableDrag);
@@ -56,7 +62,7 @@ export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPor
         if (!from || !to) return null;
         const d = cablePath(from, to);
         const selected = !!selectedCable && sameCable(selectedCable, cable);
-        const stereo = flow.carriesStereo(cable);
+        const stereo = carriesStereo(cable);
         return (
           <g
             key={`${cable.from.module}.${cable.from.port}>${cable.to.module}.${cable.to.port}`}

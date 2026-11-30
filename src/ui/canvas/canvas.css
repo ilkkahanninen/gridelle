@@ -324,15 +324,46 @@
   display: none;
 }
 
-/* A Scope's picture: the tile below its name, right of its input. A drag on it moves the tile. */
+/*
+ * A Scope's picture: the tile below its name, right of its inputs and their names ("In 2"
+ * ends 41 px in). A drag on it moves the tile.
+ */
 .tile-scope {
   position: absolute;
-  inset: 30px 8px 8px 30px;
-  width: calc(100% - 38px);
+  inset: 30px 8px 8px 46px;
+  width: calc(100% - 54px);
   height: calc(100% - 38px);
   border-radius: 3px;
   background: var(--surface);
   pointer-events: none;
+}
+
+/* The colour of each input's line in the picture; In 2's name is in its colour too. */
+.tile-tap {
+  --scope-first: var(--text);
+  --scope-second: var(--accent);
+}
+
+.tile-tap .port[data-port-id="in2"] .port-label {
+  color: var(--scope-second);
+}
+
+/* In the corner of a picture that holds its range: forget it and fit what comes next. */
+.tile-scope-reset {
+  position: absolute;
+  left: 49px;
+  bottom: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  font: 10px var(--mono);
+  cursor: pointer;
+}
+
+.tile-scope-reset:hover {
+  color: var(--text);
 }
 
 /* Ports: a ring when free, filled when cabled, a small centre dot when fed automatically. */
@@ -529,4 +560,43 @@
   background: rgb(235 231 221 / 0.08);
   pointer-events: none;
   z-index: 4;
+}
+
+/* While a Block is open: where the grid is, from the patch down, each a way back out. */
+.block-path {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+  font-size: 13px;
+}
+
+.block-path button {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.block-path button:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.block-path-step {
+  color: var(--text-dim);
+}
+
+.block-path-here {
+  color: var(--text);
+  font-weight: 600;
 }
