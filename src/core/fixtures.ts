@@ -119,7 +119,6 @@ export const stereoChain: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Stereo Chain",
   voices: 3,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
@@ -147,7 +146,6 @@ export const stereoTools: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Stereo Tools",
   voices: 3,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
@@ -314,7 +312,6 @@ export const voiceEffects: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Voice Effects",
   voices: 4,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "filter-allpass", x: 2, y: 0, params: { cutoff: 900 } },
@@ -349,7 +346,6 @@ export const flavours: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Flavours",
   voices: 2,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "filter-ladder", x: 2, y: 0, params: { cutoff: 2000, res: 0.3, mod: 12 } },
@@ -393,7 +389,6 @@ export const audioInput: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Audio Input",
   voices: 2,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
@@ -650,7 +645,6 @@ export const grains: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Grains",
   voices: 3,
-  stereo: true,
   modules: [
     { id: "ge1", type: "sample-grains", x: 0, y: 0, params: { sample: 0, scatter: 0.4, size: 60, density: 30, width: 1 } },
     { id: "ge4", type: "audio-out", x: 3, y: 0, params: { level: 1 } },
@@ -738,7 +732,6 @@ export const dynamics: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
   name: "Dynamics",
   voices: 4,
-  stereo: true,
   modules: [
     { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
     { id: "ge2", type: "amp", x: 2, y: 0, params: {} },

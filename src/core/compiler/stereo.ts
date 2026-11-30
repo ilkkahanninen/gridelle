@@ -1,10 +1,10 @@
-import type { Cable, ModuleId, ModuleInstance, PatchDocument, PortRef } from "../model/types";
+import { isStereo, type Cable, type ModuleId, type ModuleInstance, type PatchDocument, type PortRef } from "../model/types";
 import { RIGHT } from "../modules/ports";
 import { getModuleDef } from "../modules/registry";
 import type { ModuleDef, PortDef } from "../modules/types";
 
 /*
- * Stereo where it flows. In a stereo patch (`PatchDocument.stereo`) a cable carries either
+ * Stereo where it flows. In a stereo patch (all but those `PatchDocument.mono`) a cable carries either
  * one channel or two: two from a stereo output (`PortDef.stereo`: a reverb's, Audio In's),
  * or from any output of a module that two reach. Such a module runs twice, a copy for the
  * right channel beside it; a module that two never reach stays one, whatever is behind it.
@@ -42,7 +42,8 @@ export interface StereoFlow {
 }
 
 /** Where stereo flows in a document: nowhere in a mono patch. */
-export function stereoFlow(doc: Pick<PatchDocument, "stereo" | "modules" | "cables">): StereoFlow {
+export function stereoFlow(doc: Pick<PatchDocument, "mono" | "modules" | "cables">): StereoFlow {
+  const stereo = isStereo(doc);
   const defs = new Map<ModuleId, ModuleDef>();
   for (const m of doc.modules) {
     const def = getModuleDef(m.type);
@@ -53,7 +54,7 @@ export function stereoFlow(doc: Pick<PatchDocument, "stereo" | "modules" | "cabl
     const def = defs.get(ref.module);
     return !!def && (doubled.has(ref.module) || !!def.outputs.find((p) => p.id === ref.port)?.stereo);
   };
-  if (doc.stereo) {
+  if (stereo) {
     // Until nothing more runs twice; a loop in a file cannot keep it going for ever.
     for (let round = 0, grew = true; grew && round <= doc.modules.length; round++) {
       grew = false;
@@ -68,7 +69,7 @@ export function stereoFlow(doc: Pick<PatchDocument, "stereo" | "modules" | "cabl
       }
     }
   }
-  return { doubled, carriesStereo: (cable) => !!doc.stereo && fromStereo(cable.from) };
+  return { doubled, carriesStereo: (cable) => stereo && fromStereo(cable.from) };
 }
 
 /**
@@ -110,7 +111,7 @@ export function expandStereo(doc: PatchDocument): PatchDocument {
     const stereoPort = !!source?.outputs.find((p) => p.id === cable.from.port)?.stereo;
     const channels: PortRef[] = right
       ? [cable.from, { module: right, port: cable.from.port }]
-      : stereoPort && doc.stereo
+      : stereoPort && isStereo(doc)
         ? [cable.from, { module: cable.from.module, port: cable.from.port + RIGHT }]
         : [cable.from];
     // Where they go.

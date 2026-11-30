@@ -268,11 +268,11 @@ function VoiceSettings() {
  * left and right; in mono a stereo output gives its left.
  */
 function ChannelSettings() {
-  const stereo = useEditor((s) => !!s.doc.stereo);
+  const stereo = useEditor((s) => !s.doc.mono);
   const apply = useEditor((s) => s.apply);
   return (
     <section>
-      <h3>Output</h3>
+      <h3>Routing</h3>
       <div
         className="inspector-param inspector-choice"
         title="Stereo: what a Reverb, Chorus, Room, Hall, Grains or Audio In feeds runs twice, left and right. Mono: only their left goes on."

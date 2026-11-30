@@ -25,7 +25,7 @@ import {
 import { AREA, Boxes, holderOf, layoutAllowed, TOP, type Way } from "./layout";
 import { DEFAULT_BANK, wavetableBank } from "../wavetables/banks";
 import type { ModuleDef, ParamDef, PortDef } from "../modules/types";
-import {
+import { isStereo,
   KNOBS_PER_PAGE,
   MAX_CYCLE,
   MAX_VOICES,
@@ -931,14 +931,14 @@ export function setVoices(doc: PatchDocument, voices: number): PatchDocument {
 }
 
 /**
- * Make the patch stereo or mono (`PatchDocument.stereo`). Mono is the field's absence, so
- * that a mono patch saves as it did before there was stereo.
+ * Make the patch stereo or mono (`PatchDocument.mono`). Stereo, the default, is the field's
+ * absence.
  */
 export function setStereo(doc: PatchDocument, stereo: boolean): PatchDocument {
-  if (stereo === !!doc.stereo) return doc;
-  if (stereo) return { ...doc, stereo: true };
-  const { stereo: _, ...mono } = doc;
-  return mono;
+  if (stereo === isStereo(doc)) return doc;
+  if (!stereo) return { ...doc, mono: true };
+  const { mono: _, ...rest } = doc;
+  return rest;
 }
 
 /** Change how the voices play notes. */

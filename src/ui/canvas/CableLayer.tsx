@@ -29,11 +29,11 @@ export function CableLayer({ cables, portPoint, hintOf, preview, replaced, onPor
   const modules = useEditor((s) => s.doc.modules);
   // Which cables carry both channels, as the patch plays (bypassed modules out of it).
   const docCables = useEditor((s) => s.doc.cables);
-  const stereoPatch = useEditor((s) => !!s.doc.stereo);
+  const mono = useEditor((s) => !!s.doc.mono);
   const flow = useMemo(() => {
     const played = playedDocument(useEditor.getState().doc);
-    return stereoFlow({ stereo: stereoPatch, modules: played.modules, cables: played.cables });
-  }, [modules, docCables, stereoPatch]);
+    return stereoFlow({ mono, modules: played.modules, cables: played.cables });
+  }, [modules, docCables, mono]);
   // A cable to or from a bypassed module carries nothing there.
   const bypassed = new Set(modules.filter((m) => m.bypassed).map((m) => m.id));
   const drag = useUi((s) => s.cableDrag);

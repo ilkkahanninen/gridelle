@@ -173,10 +173,11 @@ export interface PatchDocument {
   /** The unison groups, inside the voice area or out of it, never in each other. */
   groups?: UnisonGroup[];
   /**
-   * The patch carries stereo where it flows: a module that stereo reaches runs twice, left
-   * and right (`compiler/stereo.ts`). Absent, it is mono: a stereo output gives its left.
+   * The patch is mono: a stereo output gives its left, and nothing runs twice. Absent, which
+   * is the default, the patch is stereo: it carries stereo where it flows, and a module that
+   * stereo reaches runs twice, left and right (`compiler/stereo.ts`).
    */
-  stereo?: boolean;
+  mono?: boolean;
   /**
    * The voice area: the modules whose tiles lie inside it run once in every voice, the
    * others once for the whole patch. Its first row is its header. See `model/area.ts`.
@@ -191,6 +192,9 @@ export interface PatchDocument {
 
 export const MIN_VOICES = 1;
 export const MAX_VOICES = 16;
+
+/** Whether a patch carries stereo where it flows: unless it says it is mono. */
+export const isStereo = (doc: Pick<PatchDocument, "mono">): boolean => !doc.mono;
 
 export const voicingOf = (doc: Pick<PatchDocument, "voicing">): Voicing => doc.voicing ?? DEFAULT_VOICING;
 /** How many notes sound at once, which is how many voices run. */

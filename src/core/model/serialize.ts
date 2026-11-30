@@ -99,7 +99,7 @@ export function parseDocument(text: string): PatchDocument {
   if (
     typeof data.name !== "string" ||
     typeof data.voices !== "number" ||
-    (data.stereo !== undefined && typeof data.stereo !== "boolean") ||
+    (data.mono !== undefined && typeof data.mono !== "boolean") ||
     !voicingOk ||
     !areaOk ||
     !groupsOk ||

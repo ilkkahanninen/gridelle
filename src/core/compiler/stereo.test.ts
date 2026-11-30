@@ -3,7 +3,7 @@ import { estimateCpu } from "../cost";
 import { migrate } from "../model/migrate";
 import { parseDocument, serializeDocument } from "../model/serialize";
 import * as ops from "../model/ops";
-import { DOCUMENT_VERSION, type Cable, type ModuleInstance, type PatchDocument } from "../model/types";
+import { DOCUMENT_VERSION, isStereo, type Cable, type ModuleInstance, type PatchDocument } from "../model/types";
 import { objectBoxes } from "../pd/inspect";
 import { abstractionLibrary } from "../pdlib";
 import { compile } from "./index";
@@ -19,7 +19,7 @@ const doc = (modules: ModuleInstance[], cables: Cable[], stereo = true): PatchDo
   modules,
   cables,
   pages: [],
-  ...(stereo ? { stereo: true } : {}),
+  ...(stereo ? {} : { mono: true }),
 });
 const m = (id: string, type: string, x: number, y = 0): ModuleInstance => ({ id, type, x, y, params: {} });
 const c = (from: string, fromPort: string, to: string, toPort: string): Cable => ({
@@ -149,33 +149,41 @@ describe("compiling stereo", () => {
 });
 
 describe("setting a patch mono or stereo", () => {
-  it("is the field's absence for mono, and the same document when nothing changes", () => {
-    const mono = ops.setStereo(doc([], [], true), false);
-    expect("stereo" in mono).toBe(false);
-    expect(ops.setStereo(mono, false)).toBe(mono);
-    const stereo = ops.setStereo(mono, true);
-    expect(stereo.stereo).toBe(true);
+  it("is stereo by default, the field's absence, and the same document when nothing changes", () => {
+    const stereo = doc([], [], true);
+    expect(isStereo(stereo)).toBe(true);
     expect(ops.setStereo(stereo, true)).toBe(stereo);
+    const mono = ops.setStereo(stereo, false);
+    expect(mono.mono).toBe(true);
+    expect(ops.setStereo(mono, false)).toBe(mono);
+    expect("mono" in ops.setStereo(mono, true)).toBe(false);
     // And it is saved as it is.
-    expect(parseDocument(serializeDocument(stereo)).stereo).toBe(true);
+    expect(parseDocument(serializeDocument(mono)).mono).toBe(true);
   });
 });
 
 describe("opening a patch from before stereo (version 3)", () => {
   const old = (cables: Cable[]): PatchDocument =>
-    ({ ...doc([saw, reverb, out, m("ge5", "limiter", 100, 4)], cables, false), version: 3 }) as unknown as PatchDocument;
+    ({ ...doc([saw, reverb, out, m("ge5", "limiter", 100, 4)], cables), version: 3 }) as unknown as PatchDocument;
 
-  it("joins a stereo module's two cables into one, and makes the patch stereo", () => {
+  it("joins a stereo module's two cables into one, in a stereo patch", () => {
     const opened = parseDocument(JSON.stringify(old([c("ge1", "out", "ge2", "in"), c("ge2", "out", "ge4", "left"), c("ge2", "right", "ge4", "right")])));
     expect(opened.version).toBe(DOCUMENT_VERSION);
-    expect(opened.stereo).toBe(true);
+    expect(isStereo(opened)).toBe(true);
     expect(wires(opened)).toEqual(["ge1.out>ge2.in", "ge2.out>ge4.in"]);
   });
 
-  it("opens one with no cable on a right port as mono", () => {
+  it("opens one with no cable on a right port as stereo too, the default", () => {
     const opened = migrate(old([c("ge1", "out", "ge4", "left"), c("ge2", "out", "ge5", "in")]));
-    expect(opened.stereo).toBeUndefined();
+    expect(isStereo(opened)).toBe(true);
     expect(wires(opened)).toEqual(["ge1.out>ge4.in", "ge2.out>ge5.in"]);
+  });
+
+  it("drops the stereo field of an early version 4 file, stereo being the default", () => {
+    const early = { ...doc([saw], [], true), stereo: true };
+    const opened = parseDocument(JSON.stringify(early));
+    expect("stereo" in opened).toBe(false);
+    expect(isStereo(opened)).toBe(true);
   });
 
   it("still refuses one from before the voice area", () => {

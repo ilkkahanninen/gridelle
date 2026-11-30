@@ -179,7 +179,7 @@ function Port({
   // A modulation input is named by its sign; the tooltip says what it moves.
   const moves = side === "in" && port.modulates ? def.inputs.find((p) => p.id === port.modulates) : undefined;
   // Left and right on one port. In a mono patch it passes one channel, and is drawn as any.
-  const stereo = useEditor((s) => !!s.doc.stereo) && !!port.stereo;
+  const stereo = useEditor((s) => !s.doc.mono) && !!port.stereo;
   const hint = keyboard
     ? `${port.label}: the keyboard's, until you patch a cable in from another note output.`
     : moves
