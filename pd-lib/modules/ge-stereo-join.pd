@@ -1,0 +1,8 @@
+#N canvas 0 0 420 220 12;
+#X obj 30 20 inlet~;
+#X obj 160 20 inlet~;
+#X obj 30 110 outlet~;
+#X obj 160 110 outlet~;
+#X text 30 160 Inlets: left - right. Outlets: the same - as the two sides of one stereo signal;
+#X connect 0 0 2 0;
+#X connect 1 0 3 0;

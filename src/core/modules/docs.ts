@@ -104,6 +104,10 @@ export const MODULE_DOCS: Record<string, string> = {
 
   // Level & Mix
   amp: "Sets the level of a signal.",
+  pan: "Places a sound between left and right, as loud wherever it is.",
+  "stereo-split": "Takes a stereo signal apart into left, right, mid and side.",
+  "stereo-join": "Makes one stereo signal of a left and a right.",
+  "ms-join": "Makes a stereo signal of a mid and a side.",
   compressor: "Evens out the loud and the quiet.",
   limiter: "Keeps the sound under Ceiling.",
   attenuator: "Turns a signal down by a fixed amount.",

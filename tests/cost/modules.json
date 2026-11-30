@@ -829,6 +829,43 @@
     "args": ""
   },
   {
+    "type": "pan",
+    "pd": "ge-pan",
+    "inlets": [
+      "main",
+      1,
+      "mod"
+    ],
+    "args": ""
+  },
+  {
+    "type": "stereo-split",
+    "pd": "ge-stereo-split",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "stereo-join",
+    "pd": "ge-stereo-join",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "ms-join",
+    "pd": "ge-ms-join",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
     "type": "compressor",
     "pd": "ge-compressor",
     "inlets": [

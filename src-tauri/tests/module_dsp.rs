@@ -53,6 +53,7 @@ enum Inlet {
     /// The signal under test: a pitch for an oscillator, audio for a filter or shaper.
     Main,
     Mod,
+    /// A third signal: a pulse's width, or the right side of a stereo input.
     Pwm,
     /// The input of a setting. It gets a `[sig~ 1]` of its own, as the compiler gives one
     /// that has no cable, which the message `t-in<inlet number>` sets.
@@ -95,6 +96,9 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-sequencer" => &[Main, Mod, Pwm, Setting, Setting, Setting, Setting, Setting, Setting, Setting, Setting, Setting],
         "ge-lfo-random" => &[Setting, Setting, Setting],
         "ge-audio-out" => &[Main, Main, Setting],
+        "ge-pan" => &[Main, Setting, Mod],
+        // Left, right: two signals, or a stereo input's two sides.
+        "ge-stereo-split" | "ge-stereo-join" | "ge-ms-join" => &[Main, Pwm],
         other => panic!("no inlet list for {other}"),
     }
 }
@@ -1119,6 +1123,98 @@ fn mixer(pd: &mut Pd, dir: &Path) {
         close(mean(&settled(pd, 0.1).0), 2.0 * 0.25 + 0.5 * 0.5, 0.001, "mixer follows a level change");
         println!("ge-mixer: sums inputs times levels");
     });
+}
+
+// --- stereo --------------------------------------------------------------------------------
+
+/// Both outlets of a module into the two channels: `left` and `right` are outlet numbers.
+fn outlets_to_sides(left: usize, right: usize) -> impl FnOnce(usize) -> (Vec<&'static str>, Vec<[usize; 4]>) {
+    move |module| (vec!["dac~ 1", "dac~ 2"], vec![[module, left, module + 1, 0], [module, right, module + 2, 0]])
+}
+
+/// Pan at equal power: all left at -1, all right at 1, 0.707 a side in the middle, as loud
+/// at every place. Its input multiplies Position, and Modulation adds to it times its
+/// amount; what comes of that is held between -1 and 1.
+fn pan(pd: &mut Pd, dir: &Path) {
+    // In is 0.5; Modulation comes from a [sig~] that `t-mod` sets.
+    let boxes = ["sig~ 0.5", "r t-mod", "sig~ 0"];
+    with_module(pd, dir, "ge-pan", &boxes, &[[1, 0, 2, 0]], [Some(0), Some(2), None], outlets_to_sides(0, 1), |pd| {
+        let sides = |pd: &mut Pd| {
+            let (left, right) = settled(pd, 0.05);
+            (mean(&left), mean(&right))
+        };
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let expected = |position: f32| {
+            let angle = (position + 1.0) / 2.0 * quarter;
+            (0.5 * angle.cos(), 0.5 * angle.sin())
+        };
+        set(pd, &[("mod", 1.0)]);
+        for position in [-1.0, -0.5, 0.0, 0.3, 1.0] {
+            set(pd, &[("position", position)]);
+            let (left, right) = sides(pd);
+            let (want_left, want_right) = expected(position);
+            close(left, want_left, 1e-4, &format!("pan at {position}: left"));
+            close(right, want_right, 1e-4, &format!("pan at {position}: right"));
+            close(left * left + right * right, 0.25, 1e-4, &format!("pan at {position}: as loud as anywhere"));
+        }
+        // The input multiplies the knob: 1 times 0.5 is half way right.
+        set(pd, &[("position", 1.0)]);
+        pd.send_float("t-in1", 0.5);
+        let (left, right) = sides(pd);
+        close(left, expected(0.5).0, 1e-4, "pan: Position 1 x its input 0.5, left");
+        close(right, expected(0.5).1, 1e-4, "pan: Position 1 x its input 0.5, right");
+        // Modulation adds times its amount: 0 + 0.5 x 1, then 0 + 0.5 x 0.5.
+        pd.send_float("t-in1", 1.0);
+        set(pd, &[("position", 0.0)]);
+        pd.send_float("t-mod", 0.5);
+        close(sides(pd).1, expected(0.5).1, 1e-4, "pan: Modulation 0.5 at an amount of 1");
+        set(pd, &[("mod", 0.5)]);
+        close(sides(pd).1, expected(0.25).1, 1e-4, "pan: Modulation 0.5 at an amount of 0.5");
+        // Held at the edge: 1 + 1 is still all right.
+        set(pd, &[("position", 1.0), ("mod", 1.0)]);
+        pd.send_float("t-mod", 1.0);
+        let (left, right) = sides(pd);
+        assert!(left.abs() < 1e-4 && (right - 0.5).abs() < 1e-4, "pan: held at 1, got {left} / {right}");
+        println!("ge-pan: equal power, 0.707 a side in the middle; input multiplies, Modulation adds");
+    });
+}
+
+/// Split gives the sides, their mean and half their difference; Join makes them a pair again,
+/// and M/S Join makes a pair of a mid and a side. Split into M/S Join gives back what went in.
+fn stereo_conversions(pd: &mut Pd, dir: &Path) {
+    let boxes = ["sig~ 0.6", "sig~ 0.2"];
+    let feeds = [Some(0), None, Some(1)];
+    let means = |pd: &mut Pd| {
+        let (left, right) = settled(pd, 0.05);
+        (mean(&left), mean(&right))
+    };
+    for (module, outlets, (left, right), what) in [
+        ("ge-stereo-split", (0, 1), (0.6, 0.2), "split: left and right"),
+        ("ge-stereo-split", (2, 3), (0.4, 0.2), "split: mid (L + R) / 2 and side (L - R) / 2"),
+        ("ge-stereo-join", (0, 1), (0.6, 0.2), "join: left and right as they came"),
+        ("ge-ms-join", (0, 1), (0.8, 0.4), "M/S join: left M + S, right M - S"),
+    ] {
+        with_module(pd, dir, module, &boxes, &[], feeds, outlets_to_sides(outlets.0, outlets.1), |pd| {
+            let (got_left, got_right) = means(pd);
+            // Within what a 32-bit mean of a few thousand samples keeps.
+            close(got_left, left, 1e-4, &format!("{what}, the first"));
+            close(got_right, right, 1e-4, &format!("{what}, the second"));
+        });
+    }
+    // Two sines through Split's mid and side and M/S Join, less themselves: nothing.
+    let boxes = [
+        "osc~ 220", "*~ 0.5", "osc~ 330", "*~ 0.3", "ge-stereo-split t1", "ge-ms-join t2",
+        "-~", "-~", "dac~ 1", "dac~ 2",
+    ];
+    let connections = [
+        [0, 0, 1, 0], [2, 0, 3, 0], [1, 0, 4, 0], [3, 0, 4, 1], [4, 2, 5, 0], [4, 3, 5, 1],
+        [5, 0, 6, 0], [1, 0, 6, 1], [5, 1, 7, 0], [3, 0, 7, 1], [6, 0, 8, 0], [7, 0, 9, 0],
+    ];
+    with_patch(pd, dir, &boxes, &connections, |pd| {
+        let (left, right) = render(pd, 0.2);
+        assert!(peak(&left) < 1e-6 && peak(&right) < 1e-6, "split into M/S join gives back its input, off by {} / {}", peak(&left), peak(&right));
+    });
+    println!("ge-stereo-split, ge-stereo-join, ge-ms-join: as designed, and split into M/S join is the input again");
 }
 
 // --- envelope ------------------------------------------------------------------------------
@@ -3017,6 +3113,7 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-math-crossfade", 2, "mix", 0.8, 0.5),
         ("ge-math-smooth", 1, "rise", 400.0, 0.25),
         ("ge-logic-compare", 1, "threshold", 1.0, 0.5),
+        ("ge-pan", 1, "position", 0.8, -0.5),
         ("ge-compressor", 3, "threshold", -40.0, 0.5),
         ("ge-compressor", 4, "ratio", 8.0, 0.5),
         ("ge-compressor", 7, "gain", 12.0, 0.5),
@@ -3128,6 +3225,8 @@ fn modules_do_what_they_are_designed_to() {
     bitcrusher(&mut pd, &dir);
     chebyshev(&mut pd, &dir);
     mixer(&mut pd, &dir);
+    pan(&mut pd, &dir);
+    stereo_conversions(&mut pd, &dir);
     envelope(&mut pd, &dir);
     short_envelopes(&mut pd, &dir);
     lfo(&mut pd, &dir);

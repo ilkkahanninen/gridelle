@@ -1075,6 +1075,72 @@ const DEFS: ModuleDef[] = [
     growsWithInputs: true,
   },
   {
+    // A mono signal placed between left and right at equal power: cos and sin of a quarter
+    // turn, so both sides are 0.707 in the middle. Position is the knob times its input, plus
+    // Modulation times its amount, held between -1 (left) and 1 (right).
+    type: "pan",
+    name: "Pan",
+    category: "level",
+    width: 2,
+    height: 2,
+    layout: "rows",
+    inputs: [audioInput, settingInput("position", "Position"), modInput("mod", "position")],
+    outputs: stereoOutputs,
+    params: [
+      { id: "position", label: "Position", short: "Pos", min: -1, max: 1, default: 0, curve: "lin", decimals: 2 },
+      { id: "mod", label: "Modulation", short: "Mod", min: 0, max: 1, default: 1, curve: "lin", decimals: 2 },
+    ],
+    pd: "ge-pan",
+  },
+  {
+    // Stereo taken apart. Mid is the two mixed, (L + R) / 2, as a stereo signal into an input
+    // with one channel is; Side is (L - R) / 2. M/S Join puts them back together exactly.
+    type: "stereo-split",
+    name: "Split",
+    category: "level",
+    width: 2,
+    height: 2,
+    inputs: [stereoInput],
+    outputs: [
+      { id: "left", label: "Left", hint: "audio" },
+      { id: "right", label: "Right", hint: "audio" },
+      { id: "mid", label: "Mid", hint: "audio" },
+      { id: "side", label: "Side", hint: "audio" },
+    ],
+    params: [],
+    pd: "ge-stereo-split",
+  },
+  {
+    // Two signals as the sides of one stereo signal.
+    type: "stereo-join",
+    name: "Join",
+    category: "level",
+    width: 2,
+    height: 1,
+    inputs: [
+      { id: "left", label: "Left", hint: "audio" },
+      { id: "right", label: "Right", hint: "audio" },
+    ],
+    outputs: stereoOutputs,
+    params: [],
+    pd: "ge-stereo-join",
+  },
+  {
+    // Stereo from a mid and a side: left is M + S, right M - S.
+    type: "ms-join",
+    name: "M/S Join",
+    category: "level",
+    width: 2,
+    height: 1,
+    inputs: [
+      { id: "mid", label: "Mid", hint: "audio" },
+      { id: "side", label: "Side", hint: "audio" },
+    ],
+    outputs: stereoOutputs,
+    params: [],
+    pd: "ge-ms-join",
+  },
+  {
     // Turns its input down by what the Sidechain's level is over Threshold, less one part in
     // Ratio. With nothing patched there the Sidechain is the input itself, its two sides
     // mixed: one gain turns both down, so a stereo image stays where it is.

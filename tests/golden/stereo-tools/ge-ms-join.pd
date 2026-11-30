@@ -1,0 +1,14 @@
+#N canvas 0 0 420 240 12;
+#X obj 30 20 inlet~;
+#X obj 160 20 inlet~;
+#X obj 30 80 +~;
+#X obj 160 80 -~;
+#X obj 30 140 outlet~;
+#X obj 160 140 outlet~;
+#X text 30 180 Inlets: mid - side. Outlets: left M + S - right M - S;
+#X connect 0 0 2 0;
+#X connect 1 0 2 1;
+#X connect 0 0 3 0;
+#X connect 1 0 3 1;
+#X connect 2 0 4 0;
+#X connect 3 0 5 0;

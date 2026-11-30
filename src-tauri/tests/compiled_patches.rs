@@ -19,13 +19,17 @@ fn peak(buf: &[f32]) -> f32 {
     buf.iter().fold(0.0, |m, s| m.max(s.abs()))
 }
 
+fn rms(signal: &[f32]) -> f32 {
+    (signal.iter().map(|s| s * s).sum::<f32>() / signal.len() as f32).sqrt()
+}
+
 /// Render `seconds` of audio and return it (interleaved stereo).
 /// The fixtures with nothing between a sound that never stops and the output.
 const DRONES: [&str; 3] = ["bare-oscillator", "voice-effects", "grains"];
 
 /// The fixtures whose two sides differ: stereo flows in them from a module that makes it.
 /// Every other one, stereo or mono, plays the same on both sides, to the sample.
-const WIDE: [&str; 4] = ["flavours", "grains", "stereo-chain", "voice-effects"];
+const WIDE: [&str; 5] = ["flavours", "grains", "stereo-chain", "stereo-tools", "voice-effects"];
 
 /// How much of a signal is at `hz`, under a Hann window, so that a loud tone a few
 /// steps of the measurement away does not leak into it.
@@ -126,6 +130,13 @@ fn golden_patches_play_in_pd() {
         let apart = left.iter().zip(&right).map(|(l, r)| (l - r).abs()).fold(0.0f32, f32::max);
         if WIDE.contains(&name.as_str()) {
             assert!(apart > 0.01, "{name}: its two sides differ, by {apart} at most");
+            if name == "stereo-tools" {
+                // Panned right of the middle, through Split, Join and M/S Join and back: still
+                // right of the middle, the whole time the LFO moves it.
+                let (left, right) = (rms(&left), rms(&right));
+                assert!(right > 1.2 * left, "{name}: louder on the right, {left} against {right}");
+                println!("{name}: rms {left:.3} left, {right:.3} right");
+            }
         } else {
             assert!(apart == 0.0, "{name}: plays the same on both sides, but they differ by {apart}");
         }

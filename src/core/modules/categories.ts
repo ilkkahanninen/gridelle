@@ -40,7 +40,7 @@ export const BROWSER_ORDER: readonly string[] = [
   // Effects
   "fx-delay", "fx-reverb", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
   // Level & Mix
-  "amp", "attenuator", "mixer", "compressor", "limiter",
+  "amp", "attenuator", "mixer", "pan", "stereo-split", "stereo-join", "ms-join", "compressor", "limiter",
   // Utilities
   "math-add", "math-multiply", "math-constant", "math-scale", "math-crossfade", "math-abs", "math-min", "math-max",
   "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "scope", "comment",

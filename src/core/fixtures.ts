@@ -139,6 +139,47 @@ export const stereoChain: PatchDocument = voiced({
 }, ["ge4", "ge5", "ge6"]);
 
 /**
+ * The stereo tools: the voices panned right of the middle, an LFO moving them, then taken
+ * apart by Split. Its sides go back together in Join, and its mid and a narrowed side in
+ * M/S Join; a Mixer, which the two pairs make run twice, adds them up.
+ */
+export const stereoTools: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Stereo Tools",
+  voices: 3,
+  stereo: true,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { release: 100 } },
+    { id: "ge4", type: "pan", x: 4, y: 0, params: { position: 0.5, mod: 0.3 } },
+    { id: "ge5", type: "lfo", x: 4, y: 3, params: { rate: 2 } },
+    { id: "ge6", type: "stereo-split", x: 6, y: 0, params: {} },
+    { id: "ge7", type: "attenuator", x: 8, y: 2, params: { level: 0.5 } },
+    { id: "ge8", type: "ms-join", x: 9, y: 0, params: {} },
+    { id: "ge9", type: "stereo-join", x: 9, y: 3, params: {} },
+    { id: "ge10", type: "mixer", x: 11, y: 0, params: { level1: 0.5, level2: 0.5 } },
+    { id: "ge11", type: "audio-out", x: 13, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge4", port: "mod" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge6", port: "in" } },
+    { from: { module: "ge6", port: "mid" }, to: { module: "ge8", port: "mid" } },
+    { from: { module: "ge6", port: "side" }, to: { module: "ge7", port: "in" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge8", port: "side" } },
+    { from: { module: "ge6", port: "left" }, to: { module: "ge9", port: "left" } },
+    { from: { module: "ge6", port: "right" }, to: { module: "ge9", port: "right" } },
+    { from: { module: "ge8", port: "out" }, to: { module: "ge10", port: "in1" } },
+    { from: { module: "ge9", port: "out" }, to: { module: "ge10", port: "in2" } },
+    { from: { module: "ge10", port: "out" }, to: { module: "ge11", port: "in" } },
+  ],
+  pages: [],
+}, ["ge4", "ge5", "ge6", "ge7", "ge8", "ge9", "ge10", "ge11"]);
+
+/**
  * Every oscillator and noise into a mixer, then through each filter in turn, with the
  * oscillators' Mod inputs patched in each of the three modes. Not a patch anyone would
  * play; it puts all the sources and filters in front of real Pd.
@@ -1046,6 +1087,7 @@ export const fixtures = {
   "basic-synth": basicSynth,
   "shared-filter": sharedFilter,
   "stereo-chain": stereoChain,
+  "stereo-tools": stereoTools,
   "sources-and-filters": sourcesAndFilters,
   shapers,
   "bare-oscillator": bareOscillator,
