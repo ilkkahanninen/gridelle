@@ -332,7 +332,7 @@ function PatchInspector() {
 function CommentInspector({ module }: { module: ModuleInstance }) {
   return (
     <>
-      <header className="inspector-title category-comment">
+      <header className="inspector-title category-utility">
         <span className="inspector-swatch" />
         <h2>Comment</h2>
       </header>

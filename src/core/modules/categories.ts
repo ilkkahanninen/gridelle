@@ -1,20 +1,47 @@
 import type { Category } from "./types";
 
-/** What the module browser calls each kind of module, in the order it lists them. */
+/**
+ * The module browser's groups, by what a module is for while patching: the Organelle
+ * itself, what makes sound, what moves settings, what plays notes, what shapes sound, and
+ * the glue. In the order the browser lists them. Each has five modules at least.
+ */
 export const CATEGORY_NAMES: Record<Category, string> = {
-  io: "In / Out",
-  sample: "Sample",
-  oscillator: "Oscillator",
-  envelope: "Envelope",
-  lfo: "LFO",
-  filter: "Filter",
-  shaper: "Shaper",
+  organelle: "Organelle",
+  source: "Sources",
+  sample: "Samples",
+  modulation: "Modulation",
+  notes: "Notes",
+  filter: "Filters",
+  distortion: "Distortion",
+  effect: "Effects",
   level: "Level & Mix",
-  pitch: "Pitch",
-  random: "Random",
-  fx: "Delay & FX",
-  math: "Math",
-  logic: "Logic",
-  sequence: "Sequence",
-  comment: "Comment",
+  utility: "Utilities",
 };
+
+/**
+ * Every module type once, group by group, in the order the browser shows them; the
+ * registry's own order is where each was added.
+ */
+export const BROWSER_ORDER: readonly string[] = [
+  // Organelle
+  "keys", "knob", "aux", "audio-in", "audio-out",
+  // Sources
+  "osc-sine", "osc-tri", "osc-saw", "osc-pulse", "osc-wavetable", "string", "pipe", "noise",
+  // Samples
+  "sample-player", "sample-head", "sample-recorder", "tape-head", "sample-grains",
+  // Modulation
+  "env-adsr", "env-ar", "env-ad", "lfo", "lfo-random", "sample-hold", "follower", "math-smooth",
+  // Notes
+  "clock", "sequencer", "arpeggiator", "pitch-transpose", "pitch-glide", "pitch-quantize",
+  // Filters
+  "filter-lp", "filter-hp", "filter-bp", "filter-notch", "filter-allpass", "filter-ladder", "filter-resonator", "filter-soft-lp", "filter-soft-hp", "eq",
+  // Distortion
+  "shaper-soft", "shaper-hard", "shaper-fold", "shaper-cheby", "shaper-rectify", "shaper-crush",
+  // Effects
+  "fx-delay", "fx-reverb", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
+  // Level & Mix
+  "amp", "attenuator", "mixer", "compressor", "limiter",
+  // Utilities
+  "math-add", "math-multiply", "math-constant", "math-scale", "math-crossfade", "math-abs", "math-min", "math-max",
+  "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "scope", "comment",
+];

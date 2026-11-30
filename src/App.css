@@ -35,22 +35,16 @@
   color-scheme: dark;
 }
 
-.category-io { --category: #a3a9b2; }
+.category-organelle { --category: #a3a9b2; }
+.category-source { --category: #f2a13a; }
 .category-sample { --category: #8f9af4; }
-.category-oscillator { --category: #f2a13a; }
-.category-envelope { --category: #58d8b0; }
-.category-lfo { --category: #b98cff; }
+.category-modulation { --category: #58d8b0; }
+.category-notes { --category: #b98cff; }
 .category-filter { --category: #6aa9f8; }
+.category-distortion { --category: #f2705a; }
+.category-effect { --category: #e58ad0; }
 .category-level { --category: #d6d0bf; }
-.category-pitch { --category: #5ac8e8; }
-.category-shaper { --category: #f2705a; }
-.category-random { --category: #e6d15a; }
-.category-fx { --category: #e58ad0; }
-.category-math { --category: #9ad06a; }
-.category-logic { --category: #cfa37c; }
-.category-sequence { --category: #b8e05a; }
-/* Not a module: a comment on the grid. */
-.category-comment { --category: #b7ab95; }
+.category-utility { --category: #9ad06a; }
 /* Not a module: the unison group, in the settings pane. */
 .category-groups { --category: #8c7cf0; }
 

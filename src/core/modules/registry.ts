@@ -1,5 +1,5 @@
 import { SAMPLE_PARAM, SAMPLE_SLOTS, sampleLetter } from "../model/types";
-import type { ModuleDef, ParamDef, PortDef } from "./types";
+import type { Category, ModuleDef, ParamDef, PortDef } from "./types";
 
 const level = (id = "level", label = "Level", max = 2, def = 1): ParamDef => ({
   id,
@@ -99,7 +99,7 @@ const oscillator = (type: string, name: string, own: { inputs: PortDef[]; params
   return {
     type,
     name,
-    category: "oscillator",
+    category: "source",
     width: 2,
     height: rowsHeight(inputs),
     layout: "rows",
@@ -150,7 +150,7 @@ const shaper = (type: string, name: string, params: ParamDef[]): ModuleDef => {
   return {
     type,
     name,
-    category: "shaper",
+    category: "distortion",
     width: 2,
     height: rowsHeight(inputs),
     layout: "rows",
@@ -181,7 +181,7 @@ const driven = (
 const pitchModule = (type: string, name: string, inputs: PortDef[], params: ParamDef[]): ModuleDef => ({
   type,
   name,
-  category: "pitch",
+  category: "notes",
   width: 2,
   height: rowsHeight([pitchInput, ...inputs]),
   layout: "rows",
@@ -198,7 +198,7 @@ const gateOutput: PortDef = { id: "out", label: "Out", hint: "gate" };
 const gateInput = (id: string, label: string): PortDef => ({ id, label, hint: "gate" });
 
 /** A module with no knobs, one cell big: its ports and nothing else. */
-const operator = (type: string, name: string, category: "math" | "logic", inputs: PortDef[], output: PortDef): ModuleDef => ({
+const operator = (type: string, name: string, category: Category, inputs: PortDef[], output: PortDef): ModuleDef => ({
   type,
   name,
   category,
@@ -214,7 +214,7 @@ const operator = (type: string, name: string, category: "math" | "logic", inputs
 const calculator = (
   type: string,
   name: string,
-  category: "math" | "logic",
+  category: Category,
   inputs: PortDef[],
   output: PortDef,
   params: ParamDef[],
@@ -243,7 +243,7 @@ const effect = (type: string, name: string, params: ParamDef[], outputs: PortDef
   return {
     type,
     name,
-    category: "fx",
+    category: "effect",
     width: 2,
     height: rowsHeight(inputs),
     layout: "rows",
@@ -293,7 +293,7 @@ const DEFS: ModuleDef[] = [
   {
     type: "audio-out",
     name: "Audio Out",
-    category: "io",
+    category: "organelle",
     width: 1,
     height: 2,
     layout: "rows",
@@ -315,7 +315,7 @@ const DEFS: ModuleDef[] = [
     // area gives every voice the same input.
     type: "audio-in",
     name: "Audio In",
-    category: "io",
+    category: "organelle",
     width: 1,
     height: 1,
     inputs: [],
@@ -331,7 +331,7 @@ const DEFS: ModuleDef[] = [
     // and a gate that is on while any key is held.
     type: "keys",
     name: "Keys",
-    category: "io",
+    category: "organelle",
     width: 2,
     height: 2,
     inputs: [],
@@ -351,7 +351,7 @@ const DEFS: ModuleDef[] = [
     // patch's Aux no longer steps the knob pages.
     type: "aux",
     name: "Aux",
-    category: "io",
+    category: "organelle",
     width: 1,
     height: 1,
     inputs: [],
@@ -370,7 +370,7 @@ const DEFS: ModuleDef[] = [
     // changes nothing until it is turned. Not ge-knob: that is the knob pages' helper.
     type: "knob",
     name: "Knob",
-    category: "io",
+    category: "organelle",
     width: 1,
     height: 1,
     layout: "rows",
@@ -507,7 +507,7 @@ const DEFS: ModuleDef[] = [
     // the voice of the latest note. Time and Range say how it is drawn.
     type: "scope",
     name: "Scope",
-    category: "io",
+    category: "utility",
     width: 3,
     height: 2,
     inputs: [anyInput("in", "In")],
@@ -545,7 +545,7 @@ const DEFS: ModuleDef[] = [
     // Velocity; In excites it too. Runs at block~ 16, so it reaches sr / 19 (2.3 kHz).
     type: "string",
     name: "String",
-    category: "oscillator",
+    category: "source",
     width: 2,
     height: 5,
     layout: "rows",
@@ -577,7 +577,7 @@ const DEFS: ModuleDef[] = [
     // the reed needs. Runs at block~ 16, so it reaches sr / 38 (1.16 kHz).
     type: "pipe",
     name: "Pipe",
-    category: "oscillator",
+    category: "source",
     width: 2,
     height: 5,
     layout: "rows",
@@ -605,7 +605,7 @@ const DEFS: ModuleDef[] = [
   {
     type: "noise",
     name: "Noise",
-    category: "random",
+    category: "source",
     width: 1,
     height: 1,
     inputs: [],
@@ -618,7 +618,7 @@ const DEFS: ModuleDef[] = [
     // key gate, so by default it holds one value for each note.
     type: "sample-hold",
     name: "Sample & Hold",
-    category: "random",
+    category: "modulation",
     width: 2,
     height: 1,
     inputs: [
@@ -634,7 +634,7 @@ const DEFS: ModuleDef[] = [
     // read when the stage starts (A, D and S at key down, R at key up).
     type: "env-adsr",
     name: "ADSR",
-    category: "envelope",
+    category: "modulation",
     width: 2,
     height: 3,
     layout: "rows",
@@ -658,7 +658,7 @@ const DEFS: ModuleDef[] = [
     // The ADSR without its middle: up to 1 in Attack while Gate is on, and down in Release.
     type: "env-ar",
     name: "AR",
-    category: "envelope",
+    category: "modulation",
     width: 2,
     height: 2,
     layout: "rows",
@@ -675,7 +675,7 @@ const DEFS: ModuleDef[] = [
     // Decay. With Loop it starts again when it is over, for as long as Trigger is on.
     type: "env-ad",
     name: "AD",
-    category: "envelope",
+    category: "modulation",
     width: 2,
     height: 2,
     layout: "rows",
@@ -695,7 +695,7 @@ const DEFS: ModuleDef[] = [
     // how long it takes to reach each new measurement (Pd's `env~` makes 86 a second).
     type: "follower",
     name: "Follower",
-    category: "envelope",
+    category: "modulation",
     width: 2,
     height: 2,
     layout: "rows",
@@ -709,7 +709,7 @@ const DEFS: ModuleDef[] = [
     // LFO starts from the beginning; with that pre-cord switched off it runs free.
     type: "lfo",
     name: "LFO",
-    category: "lfo",
+    category: "modulation",
     width: 2,
     height: 2,
     layout: "rows",
@@ -732,7 +732,7 @@ const DEFS: ModuleDef[] = [
     // to it from the one before: 0 gives steps, 1 a line that never rests.
     type: "lfo-random",
     name: "Random",
-    category: "lfo",
+    category: "modulation",
     width: 2,
     height: 2,
     layout: "rows",
@@ -747,7 +747,7 @@ const DEFS: ModuleDef[] = [
     // comes on. Run follows the key gate; with that pre-cord off it rests at 1 and runs free.
     type: "clock",
     name: "Clock",
-    category: "sequence",
+    category: "notes",
     width: 2,
     height: 2,
     layout: "rows",
@@ -773,7 +773,7 @@ const DEFS: ModuleDef[] = [
     // note input. Runs once, before the voices: notes go in at the voice area's Notes input.
     type: "arpeggiator",
     name: "Arpeggiator",
-    category: "sequence",
+    category: "notes",
     width: 2,
     height: 3,
     layout: "rows",
@@ -813,7 +813,7 @@ const DEFS: ModuleDef[] = [
     return {
       type: "sequencer",
       name: "Sequencer",
-      category: "sequence",
+      category: "notes",
       width: 2,
       height: rowsHeight(inputs),
       layout: "rows",
@@ -989,14 +989,14 @@ const DEFS: ModuleDef[] = [
   effect("fx-room", "Room", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
   effect("fx-hall", "Hall", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
   // Math: sums, products and the like, on any kind of signal.
-  operator("math-add", "Add", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-add", "Add", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // A ring modulator for two sounds, a VCA for a sound and a modulation.
-  operator("math-multiply", "Multiply", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-multiply", "Multiply", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // A value as a signal, to patch into any input: typed in the settings pane, shown on the tile.
   {
     type: "math-constant",
     name: "Constant",
-    category: "math",
+    category: "utility",
     width: 1,
     height: 1,
     inputs: [],
@@ -1005,34 +1005,34 @@ const DEFS: ModuleDef[] = [
     pd: "ge-math-constant",
   },
   // An attenuverter with an offset: in x Amount + Offset.
-  calculator("math-scale", "Scale", "math", [anyInput("in", "In"), settingInput("amount", "Amount"), settingInput("offset", "Offset")], anyOutput, [
+  calculator("math-scale", "Scale", "utility", [anyInput("in", "In"), settingInput("amount", "Amount"), settingInput("offset", "Offset")], anyOutput, [
     { id: "amount", label: "Amount", min: -2, max: 2, default: 1, curve: "lin" },
     { id: "offset", label: "Offset", min: -1, max: 1, default: 0, curve: "lin" },
   ]),
   // A at Mix 0, B at Mix 1, a straight blend between.
-  calculator("math-crossfade", "Crossfade", "math", [anyInput("a", "A"), anyInput("b", "B"), settingInput("mix", "Mix")], anyOutput, [
+  calculator("math-crossfade", "Crossfade", "utility", [anyInput("a", "A"), anyInput("b", "B"), settingInput("mix", "Mix")], anyOutput, [
     level("mix", "Mix", 1, 0.5),
   ]),
   // A lag: follows its input, taking Rise to go up and Fall to come down (95 % of the way).
-  calculator("math-smooth", "Smooth", "math", [anyInput("in", "In"), settingInput("rise", "Rise"), settingInput("fall", "Fall")], anyOutput, [
+  calculator("math-smooth", "Smooth", "modulation", [anyInput("in", "In"), settingInput("rise", "Rise"), settingInput("fall", "Fall")], anyOutput, [
     { id: "rise", label: "Rise", min: 0.1, max: 5000, default: 50, curve: "exp", unit: "ms" },
     { id: "fall", label: "Fall", min: 0.1, max: 5000, default: 50, curve: "exp", unit: "ms" },
   ]),
-  operator("math-abs", "Abs", "math", [anyInput("in", "In")], anyOutput),
-  operator("math-min", "Min", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
-  operator("math-max", "Max", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-abs", "Abs", "utility", [anyInput("in", "In")], anyOutput),
+  operator("math-min", "Min", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-max", "Max", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // Logic: a signal is on above a half, and what comes out is 0 or 1.
   // On while A is above Threshold. Threshold's input makes it a comparison of two signals.
-  calculator("logic-compare", "Compare", "logic", [anyInput("a", "A"), settingInput("threshold", "Threshold")], gateOutput, [
+  calculator("logic-compare", "Compare", "utility", [anyInput("a", "A"), settingInput("threshold", "Threshold")], gateOutput, [
     { id: "threshold", label: "Threshold", min: -1, max: 1, default: 0.5, curve: "lin" },
   ]),
-  operator("logic-and", "And", "logic", [gateInput("a", "A"), gateInput("b", "B")], gateOutput),
-  operator("logic-or", "Or", "logic", [gateInput("a", "A"), gateInput("b", "B")], gateOutput),
-  operator("logic-not", "Not", "logic", [gateInput("in", "In")], gateOutput),
+  operator("logic-and", "And", "utility", [gateInput("a", "A"), gateInput("b", "B")], gateOutput),
+  operator("logic-or", "Or", "utility", [gateInput("a", "A"), gateInput("b", "B")], gateOutput),
+  operator("logic-not", "Not", "utility", [gateInput("in", "In")], gateOutput),
   // Flips each time its input goes on: a latch. The input follows the key gate.
-  operator("logic-toggle", "Toggle", "logic", [{ id: "in", label: "In", hint: "gate", precord: "gate" }], gateOutput),
+  operator("logic-toggle", "Toggle", "utility", [{ id: "in", label: "In", hint: "gate", precord: "gate" }], gateOutput),
   // Lets through the first of every Divide gates.
-  calculator("logic-divider", "Divider", "logic", [gateInput("in", "In"), settingInput("divide", "Divide")], gateOutput, [
+  calculator("logic-divider", "Divider", "utility", [gateInput("in", "In"), settingInput("divide", "Divide")], gateOutput, [
     { id: "divide", label: "Divide", min: 1, max: 16, default: 2, curve: "lin", step: 1 },
   ]),
   {
@@ -1135,7 +1135,7 @@ const DEFS: ModuleDef[] = [
     // through `visibleDef`); these are an empty comment's. The patch leaves it out.
     type: "comment",
     name: "Comment",
-    category: "comment",
+    category: "utility",
     width: 2,
     height: 1,
     inputs: [],

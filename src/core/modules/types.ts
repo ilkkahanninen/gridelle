@@ -86,21 +86,16 @@ export interface ParamDef {
 }
 
 export type Category =
-  | "io"
+  | "organelle"
+  | "source"
   | "sample"
-  | "oscillator"
-  | "envelope"
-  | "lfo"
+  | "modulation"
+  | "notes"
   | "filter"
+  | "distortion"
+  | "effect"
   | "level"
-  | "pitch"
-  | "shaper"
-  | "random"
-  | "fx"
-  | "math"
-  | "logic"
-  | "sequence"
-  | "comment";
+  | "utility";
 
 /**
  * Where a module runs: `voice` in every voice (its tile is in the voice area), `global`

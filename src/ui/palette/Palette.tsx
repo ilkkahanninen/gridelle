@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CATEGORY_NAMES } from "../../core/modules/categories";
+import { BROWSER_ORDER, CATEGORY_NAMES } from "../../core/modules/categories";
 import { moduleDefs } from "../../core/modules/registry";
 import { searchModules } from "../../core/modules/search";
 import { visiblePairs } from "../../core/modules/shape";
@@ -11,7 +11,10 @@ import "./Palette.css";
 
 /** The categories that have modules, in the order of the selector, each with its modules. */
 const GROUPS = (Object.keys(CATEGORY_NAMES) as Category[])
-  .map((category) => ({ category, defs: moduleDefs.filter((def) => def.category === category) }))
+  .map((category) => ({
+    category,
+    defs: moduleDefs.filter((def) => def.category === category).sort((a, b) => BROWSER_ORDER.indexOf(a.type) - BROWSER_ORDER.indexOf(b.type)),
+  }))
   .filter((group) => group.defs.length > 0);
 
 /** The inputs a module has when it lands on the grid: a mixer starts with one. */
@@ -65,7 +68,7 @@ function ModuleCard({ def, active }: { def: ModuleDef; active: boolean }) {
  */
 export function Palette() {
   const placing = useUi((s) => s.placing);
-  const [category, setCategory] = useState<Category>("oscillator");
+  const [category, setCategory] = useState<Category>("source");
   const [query, setQuery] = useState("");
   const found = useMemo(() => searchModules(query), [query]);
   const searching = query.trim() !== "";
