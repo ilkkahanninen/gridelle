@@ -1,6 +1,6 @@
 //! A MIDI keyboard into the preview: its notes go to the patch as the Organelle's keys do
 //! (`notes`: pitch velocity, a velocity of 0 ending the note), from whichever MIDI input the
-//! Input pane chose, on any channel. The Organelle has no pitch bend or mod wheel, and the
+//! Devices pane chose, on any channel. The Organelle has no pitch bend or mod wheel, and the
 //! rest of what a keyboard sends is left alone.
 
 use std::collections::BTreeSet;
@@ -25,7 +25,7 @@ pub fn note(message: &[u8]) -> Option<(u8, u8)> {
     }
 }
 
-/// A note as the editor is told of it, for the Input pane to show that the keyboard is heard.
+/// A note as the editor is told of it, for the Devices pane to show that the keyboard is heard.
 #[derive(Clone, Serialize)]
 struct Played {
     pitch: u8,

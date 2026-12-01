@@ -1,5 +1,5 @@
 //! A sound that plays into the preview's audio input over and over, in place of a device:
-//! to hear what a patch does to an instrument (the Input pane). It is decoded and brought
+//! to hear what a patch does to an instrument (the Devices pane). It is decoded and brought
 //! to the engine's rate before the audio callback gets it; the callback only reads it, and
 //! what the pane changes while it plays (level, a restart) reaches it through atomics.
 
@@ -22,7 +22,7 @@ pub struct LoopSound {
     pub frames: usize,
 }
 
-/// What the Input pane shows of a loop.
+/// What the Devices pane shows of a loop.
 #[derive(Debug, Clone, Serialize)]
 pub struct LoopInfo {
     pub name: String,

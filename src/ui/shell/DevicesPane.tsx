@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { engine } from "../../bridge/engine";
-import { chooseDevice, chooseMidi, hearsInput, loadLoop, playLoop, refreshDevices, restartLoop, setLoopLevel, useInput } from "../../state/input";
+import { chooseDevice, chooseMidi, chooseOutput, loadLoop, playLoop, refreshDevices, restartLoop, setLoopLevel, useDevices } from "../../state/devices";
 import { usePreview } from "../../state/preview";
-import { useEditor } from "../../state/store";
 import { Knob } from "../controls/Knob";
 import { Select } from "../controls/Select";
 import { noteReading } from "../canvas/reading";
 import { Waveform } from "../samples/SamplesPane";
-import "./InputPane.css";
+import "./DevicesPane.css";
 
 /** How often the playhead is moved: a smooth line, at a small cost. */
 const PLAYHEAD_MS = 50;
@@ -40,16 +39,26 @@ function LoopPicture({ peaks, playing }: { peaks: number[]; playing: boolean }) 
 }
 
 /**
- * What plays into the patch here in the editor, for the side pane of that name: into its
- * Audio In an audio input device, or a sound file over and over (to hear what a patch does
- * to an instrument); and the notes of a MIDI keyboard. Not saved with the patch; remembered
- * between runs (`state/input.ts`).
+ * The editor's devices, for the side pane of that name: the audio output the preview plays
+ * through; what plays into the patch's Audio In, an audio input device or a sound file over
+ * and over (to hear what a patch does to an instrument); and the MIDI keyboard whose notes
+ * play it. Not saved with the patch; remembered between runs (`state/devices.ts`).
  */
-export function InputPane() {
-  const { kind, device, loop, level, devices, defaultDevice, deviceProblem, loopProblem, loading, midi, midiInputs, midiProblem, midiNote } = useInput();
+
+/** A list of devices: the default first (named, when it is known), then each by name, and a remembered one that is not connected as such. */
+function deviceItems(chosen: string | null, names: string[], defaultName: string | null) {
+  return [
+    { value: "", label: defaultName ? `System default (${defaultName})` : "System default" },
+    ...names.map((name) => ({ value: name, label: name })),
+    ...(chosen && !names.includes(chosen) ? [{ value: chosen, label: `${chosen} (not connected)` }] : []),
+  ];
+}
+
+export function DevicesPane() {
+  const { output, outputs, defaultOutput, outputProblem } = useDevices();
+  const { kind, device, loop, level, devices, defaultDevice, deviceProblem, loopProblem, loading, midi, midiInputs, midiProblem, midiNote } = useDevices();
   const running = usePreview((s) => s.engine.kind === "ready");
   const openProblem = usePreview((s) => s.inputProblem);
-  const hears = useEditor((s) => hearsInput(s.doc.modules));
 
   // Devices come and go: the list is asked for again whenever the pane opens.
   useEffect(() => void refreshDevices(), []);
@@ -57,30 +66,28 @@ export function InputPane() {
   if (!running) {
     return (
       <div className="input-pane">
-        <p>Playing into the patch needs the desktop app, where the audio preview runs.</p>
+        <p>The audio and MIDI devices are the desktop app's, where the audio preview runs.</p>
       </div>
     );
   }
 
-  const deviceItems = [
-    { value: "", label: defaultDevice ? `System default (${defaultDevice})` : "System default" },
-    ...devices.map((name) => ({ value: name, label: name })),
-    // A remembered device that is not connected is still shown as the one chosen.
-    ...(device && !devices.includes(device) ? [{ value: device, label: `${device} (not connected)` }] : []),
-  ];
-
   return (
     <div className="input-pane">
-      <p>What plays into the patch here in the editor: its audio input, and a MIDI keyboard. None of it is saved with the patch.</p>
-      {!hears && <p className="input-warning">This patch has no Audio In module: add one to hear the input.</p>}
+
+      <section className="input-source">
+        <h3>Audio output</h3>
+        <Select value={output ?? ""} items={deviceItems(output, outputs, defaultOutput)} label="Audio output device" onChange={(name) => void chooseOutput(name || null)} />
+        {outputProblem && <p className="input-problem">{outputProblem}</p>}
+      </section>
+
+      <h4 className="input-group">Audio input</h4>
 
       <section className={kind === "device" ? "input-source input-source-on" : "input-source"}>
         <label className="input-choice">
           <input type="radio" name="input-source" checked={kind === "device"} onChange={() => void chooseDevice(device)} />
-          <h3>Audio device</h3>
+          <h3>Input device</h3>
         </label>
-        <Select value={device ?? ""} items={deviceItems} label="Audio input device" onChange={(name) => void chooseDevice(name || null)} />
-        <p>Open only while the patch has an Audio In.</p>
+        <Select value={device ?? ""} items={deviceItems(device, devices, defaultDevice)} label="Audio input device" onChange={(name) => void chooseDevice(name || null)} />
         {kind === "device" && (deviceProblem ?? openProblem) && <p className="input-problem">{deviceProblem ?? openProblem}</p>}
       </section>
 
@@ -109,6 +116,7 @@ export function InputPane() {
         {loopProblem && <p className="input-problem">{loopProblem}</p>}
       </section>
 
+      <h4 className="input-group">MIDI</h4>
       <section className={midi && !midiProblem ? "input-source input-source-on" : "input-source"}>
         <h3>MIDI keyboard</h3>
         <Select
@@ -121,9 +129,11 @@ export function InputPane() {
           label="MIDI keyboard"
           onChange={(name) => void chooseMidi(name || null)}
         />
-        <p>Its notes play the patch, as the Organelle's keys do, on any channel.</p>
-        {midi && !midiProblem && (
-          <p className="input-midi-note">{midiNote ? `Last note: ${noteReading(midiNote.pitch)}${midiNote.held ? ", held" : ""}` : "Play a key to see it heard."}</p>
+        {midi && !midiProblem && midiNote && (
+          <p className="input-midi-note">
+            Last note: {noteReading(midiNote.pitch)}
+            {midiNote.held ? ", held" : ""}
+          </p>
         )}
         {midiProblem && <p className="input-problem">{midiProblem}</p>}
       </section>

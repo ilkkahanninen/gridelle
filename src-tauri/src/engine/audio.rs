@@ -1,7 +1,8 @@
-//! The preview engine: one Pd instance rendered into the default audio output.
+//! The preview engine: one Pd instance rendered into an audio output: the default one, or
+//! the one the Devices pane chose, at the rate the engine started at.
 //!
 //! Pd's audio input, which the host stand-in passes on as `inL` and `inR` to the Audio In
-//! modules, is what the Input pane chose: an audio input device (the default one unless it
+//! modules, is what the Devices pane chose: an audio input device (the default one unless it
 //! names another), opened only while the loaded patch has an Audio In module; or a sound
 //! file playing over and over (`input_loop.rs`), whatever the patch.
 //!
@@ -66,7 +67,7 @@ enum Feed {
     Loop(Arc<LoopSound>),
 }
 
-/// What the Input pane chose to play into the patch: a device by its name (none: the
+/// What the Devices pane chose to play into the patch: a device by its name (none: the
 /// default), or a loop.
 #[derive(Clone)]
 enum Source {
@@ -85,11 +86,23 @@ struct Input {
     looping: Option<Arc<LoopSound>>,
 }
 
-/// The audio input devices there are, by name, and which is the default.
+/// The audio devices of one kind there are (inputs or outputs), by name, and which is the default.
 #[derive(Debug, Clone, Serialize)]
-pub struct InputDevices {
+pub struct DeviceList {
     pub names: Vec<String>,
     pub default: Option<String>,
+}
+
+/// What a device is called where devices are listed.
+fn device_name(device: &cpal::Device) -> Option<String> {
+    device.description().ok().map(|d| d.name().to_string())
+}
+
+/// The output Pd renders into: its stream, and the name it was chosen by (none: the default).
+/// While one is replaced there is none for a moment: two would both run Pd.
+struct Output {
+    stream: Option<cpal::Stream>,
+    name: Option<String>,
 }
 
 struct Message {
@@ -152,7 +165,7 @@ pub struct Engine {
     queue: Messenger,
     loaded: Mutex<Option<Loaded>>,
     _bindings: Mutex<Vec<Binding>>,
-    _stream: Mutex<cpal::Stream>,
+    output: Mutex<Output>,
     /// The audio input: a device open only while the loaded patch uses it, or a loop.
     input: Mutex<Input>,
     scopes: Arc<ScopeStore>,
@@ -178,26 +191,7 @@ impl Engine {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or("no audio output device found")?;
-        let default = device.default_output_config().map_err(|e| e.to_string())?;
-        let format = default.sample_format();
-        let channels = default.channels() as usize;
-
-        // Prefer the Organelle's sample rate when the device offers it.
-        let wants_device_rate = device
-            .supported_output_configs()
-            .map(|mut configs| {
-                configs.any(|c| {
-                    c.channels() as usize == channels
-                        && c.sample_format() == format
-                        && c.min_sample_rate() <= DEVICE_SAMPLE_RATE
-                        && c.max_sample_rate() >= DEVICE_SAMPLE_RATE
-                })
-            })
-            .unwrap_or(false);
-        let mut config: StreamConfig = default.into();
-        if wants_device_rate {
-            config.sample_rate = DEVICE_SAMPLE_RATE;
-        }
+        let (config, format, channels) = output_config(&device, None)?;
         let sample_rate = config.sample_rate;
 
         let bindings = {
@@ -217,20 +211,14 @@ impl Engine {
         let (producer, consumer) = rtrb::RingBuffer::<Message>::new(1024);
         let scopes = Arc::new(ScopeStore::new());
 
-        let stream = match format {
-            SampleFormat::F32 => build::<f32>(&device, config, channels, shared.clone(), scopes.clone(), consumer),
-            SampleFormat::I16 => build::<i16>(&device, config, channels, shared.clone(), scopes.clone(), consumer),
-            SampleFormat::I32 => build::<i32>(&device, config, channels, shared.clone(), scopes.clone(), consumer),
-            other => Err(format!("unsupported output sample format {other}")),
-        }?;
-        stream.play().map_err(|e| e.to_string())?;
+        let stream = open_output(&device, config, format, channels, shared.clone(), scopes.clone(), consumer)?;
 
         Ok(Engine {
             shared,
             queue: Messenger(Arc::new(Mutex::new(producer))),
             loaded: Mutex::new(None),
             _bindings: Mutex::new(bindings),
-            _stream: Mutex::new(stream),
+            output: Mutex::new(Output { stream: Some(stream), name: None }),
             input: Mutex::new(Input { source: Source::Device(None), wanted: false, device: None, looping: None }),
             scopes,
             sample_rate,
@@ -270,7 +258,7 @@ impl Engine {
         self.queue.clone()
     }
 
-    /// Make the input what the Input pane chose and the patch needs. A device is opened only
+    /// Make the input what the Devices pane chose and the patch needs. A device is opened only
     /// while the patch has an Audio In; a loop plays whatever the patch, as the Organelle's
     /// input would, and goes on where it was when the patch is reloaded. Returns why the
     /// input is not what was chosen, when it is not.
@@ -317,11 +305,81 @@ impl Engine {
     }
 
     /// The audio input devices there are.
-    pub fn input_devices(&self) -> InputDevices {
+    pub fn input_devices(&self) -> DeviceList {
         let host = cpal::default_host();
-        let name = |device: &cpal::Device| device.description().ok().map(|d| d.name().to_string());
-        let names = host.input_devices().map(|devices| devices.filter_map(|d| name(&d)).collect()).unwrap_or_default();
-        InputDevices { names, default: host.default_input_device().and_then(|d| name(&d)) }
+        let names = host.input_devices().map(|devices| devices.filter_map(|d| device_name(&d)).collect()).unwrap_or_default();
+        DeviceList { names, default: host.default_input_device().and_then(|d| device_name(&d)) }
+    }
+
+    /// The audio output devices there are.
+    pub fn output_devices(&self) -> DeviceList {
+        let host = cpal::default_host();
+        let names = host.output_devices().map(|devices| devices.filter_map(|d| device_name(&d)).collect()).unwrap_or_default();
+        DeviceList { names, default: host.default_output_device().and_then(|d| device_name(&d)) }
+    }
+
+    /// Play the preview through the output device by `name` (none: the default), at the rate
+    /// the engine runs at. Returns a note when the default plays instead: no device has that
+    /// name, or it failed to open. An error means nothing changed: the device cannot be used
+    /// (it does not run at the engine's rate), and the one playing before goes on.
+    pub fn set_output_device(&self, name: Option<String>) -> Result<Option<String>, String> {
+        let host = cpal::default_host();
+        let named = name.as_deref().and_then(|wanted| host.output_devices().ok()?.find(|d| device_name(d).as_deref() == Some(wanted)));
+        let note = match (&name, &named) {
+            (Some(wanted), None) => Some(format!("{wanted} is not connected: the default output is used.")),
+            _ => None,
+        };
+        let device = match named {
+            Some(device) => device,
+            None => host.default_output_device().ok_or("No audio output device was found.")?,
+        };
+        let called = device_name(&device).unwrap_or_else(|| "The output".into());
+        let (config, format, channels) =
+            output_config(&device, Some(self.sample_rate)).map_err(|why| format!("{called} cannot be used: {why}."))?;
+        let mut output = self.output.lock().unwrap();
+        if output.stream.is_some() && output.name == name && note.is_none() {
+            return Ok(None);
+        }
+        // The one playing stops before the next starts: two callbacks would both run Pd.
+        output.stream = None;
+        let started = self.start_output(&mut output, &device, config, format, channels);
+        let result = match started {
+            Ok(()) => {
+                output.name = name;
+                Ok(note)
+            }
+            Err(why) => {
+                let fallback = host
+                    .default_output_device()
+                    .ok_or_else(|| "No audio output device was found.".to_string())
+                    .and_then(|device| {
+                        let (config, format, channels) = output_config(&device, Some(self.sample_rate))?;
+                        self.start_output(&mut output, &device, config, format, channels)
+                    });
+                output.name = None;
+                match fallback {
+                    Ok(()) => Ok(Some(format!("{called} could not be opened ({why}): the default output plays."))),
+                    Err(also) => Err(format!("{called} could not be opened ({why}), nor the default output ({also}).")),
+                }
+            }
+        };
+        drop(output);
+        // The input went to the callback of the stream let go of: the new one gets it afresh.
+        let mut input = self.input.lock().unwrap();
+        input.device = None;
+        input.looping = None;
+        self.apply_input(&mut input);
+        result
+    }
+
+    /// Open `device` as the output, with a message queue of its own, which `send` and every
+    /// `Messenger` go to from now on.
+    fn start_output(&self, output: &mut Output, device: &cpal::Device, config: StreamConfig, format: SampleFormat, channels: usize) -> Result<(), String> {
+        let (producer, consumer) = rtrb::RingBuffer::<Message>::new(1024);
+        let stream = open_output(device, config, format, channels, self.shared.clone(), self.scopes.clone(), consumer)?;
+        *self.queue.0.lock().unwrap() = producer;
+        output.stream = Some(stream);
+        Ok(())
     }
 
     /// Play the device by `name` (none: the default) into the patch, while it has an Audio In.
@@ -437,12 +495,59 @@ pub fn remove_preview_files() {
     let _ = fs::remove_dir_all(preview_dir());
 }
 
+/// How an output device is opened: its own channels and sample format, at `rate`, or, with
+/// none, at the Organelle's rate when the device offers it and its own otherwise (when the
+/// engine starts). An error when the device does not run at `rate`.
+fn output_config(device: &cpal::Device, rate: Option<u32>) -> Result<(StreamConfig, SampleFormat, usize), String> {
+    let default = device.default_output_config().map_err(|e| e.to_string())?;
+    let format = default.sample_format();
+    let channels = default.channels() as usize;
+    let offers = |wanted: u32| {
+        device
+            .supported_output_configs()
+            .map(|mut configs| {
+                configs.any(|c| {
+                    c.channels() as usize == channels && c.sample_format() == format && c.min_sample_rate() <= wanted && c.max_sample_rate() >= wanted
+                })
+            })
+            .unwrap_or(false)
+    };
+    let mut config: StreamConfig = default.into();
+    match rate {
+        None if offers(DEVICE_SAMPLE_RATE) => config.sample_rate = DEVICE_SAMPLE_RATE,
+        None => {}
+        Some(rate) if config.sample_rate == rate || offers(rate) => config.sample_rate = rate,
+        Some(rate) => return Err(format!("it does not run at {} kHz, the rate of the preview", rate as f32 / 1000.0)),
+    }
+    Ok((config, format, channels))
+}
+
+/// Start rendering Pd into `device`.
+fn open_output(
+    device: &cpal::Device,
+    config: StreamConfig,
+    format: SampleFormat,
+    channels: usize,
+    shared: Arc<Shared>,
+    scopes: Arc<ScopeStore>,
+    queue: rtrb::Consumer<Message>,
+) -> Result<cpal::Stream, String> {
+    let stream = match format {
+        SampleFormat::F32 => build::<f32>(device, config, channels, shared, scopes, queue),
+        SampleFormat::I16 => build::<i16>(device, config, channels, shared, scopes, queue),
+        SampleFormat::I32 => build::<i32>(device, config, channels, shared, scopes, queue),
+        other => Err(format!("unsupported output sample format {other}")),
+    }?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
 /// Open the audio input `name` (none: the default) at the output's sample rate. Returns the
 /// stream, which records for as long as it is kept, the end to read its samples from, and a
 /// note when the device by that name is not there and the default is open instead.
 fn open_input(sample_rate: u32, name: Option<&str>) -> Result<(cpal::Stream, InputFeed, Option<String>), String> {
     let host = cpal::default_host();
-    let named = name.and_then(|wanted| host.input_devices().ok()?.find(|d| d.description().is_ok_and(|desc| desc.name() == wanted)));
+    let named = name.and_then(|wanted| host.input_devices().ok()?.find(|d| device_name(d).as_deref() == Some(wanted)));
     let note = match (name, &named) {
         (Some(wanted), None) => Some(format!("{wanted} is not connected: the default input is used.")),
         _ => None,

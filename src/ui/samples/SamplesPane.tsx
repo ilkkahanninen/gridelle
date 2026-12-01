@@ -36,7 +36,7 @@ export function describeSample(sample: SampleSlot | null): string {
 /** The cycle lengths a sound file can be told to be cut into, when it is read as a wavetable. */
 const CYCLES = [256, 512, 1024, 2048, 4096];
 
-/** A sound's picture: its lowest and highest sample, column by column. The Input pane draws its loop with it too. */
+/** A sound's picture: its lowest and highest sample, column by column. The Devices pane draws its loop with it too. */
 export function Waveform({ peaks }: { peaks: number[] }) {
   const columns = peaks.length / 2;
   // Along the highest of each column, back along the lowest. At least a hairline, so silence shows.

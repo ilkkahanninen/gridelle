@@ -1,15 +1,20 @@
 import { create } from "zustand";
 import { engine, type LoopInfo } from "../bridge/engine";
 import * as files from "../bridge/files";
-import type { ModuleInstance } from "../core/model/types";
 
 /**
- * What plays into the patch in the preview (the Input pane): into its Audio In an audio input
- * device, or a sound file over and over, to hear what a patch does to an instrument; and the
- * notes of a MIDI keyboard. An editor setting: not in the patch, not exported, remembered
- * between runs.
+ * The preview's devices (the Devices pane): the audio output it plays through; what plays into
+ * the patch's Audio In, an audio input device or a sound file over and over, to hear what a
+ * patch does to an instrument; and the MIDI keyboard whose notes play it. Editor settings: not
+ * in the patch, not exported, remembered between runs.
  */
-interface InputState {
+interface DevicesState {
+  /** The output device chosen, by name; `null` for the default. */
+  output: string | null;
+  outputs: string[];
+  defaultOutput: string | null;
+  /** What became of the output chosen: the default playing instead, or why it cannot be used. */
+  outputProblem: string | null;
   /** Which of the two plays. */
   kind: "device" | "loop";
   /** The device chosen, by name; `null` for the default. */
@@ -35,7 +40,11 @@ interface InputState {
   midiNote: { pitch: number; held: boolean } | null;
 }
 
-export const useInput = create<InputState>(() => ({
+export const useDevices = create<DevicesState>(() => ({
+  output: null,
+  outputs: [],
+  defaultOutput: null,
+  outputProblem: null,
   kind: "device",
   device: null,
   loop: null,
@@ -51,8 +60,9 @@ export const useInput = create<InputState>(() => ({
   midiNote: null,
 }));
 
-/** What is remembered between runs: which plays, the device's name, the loop's file and its level, the MIDI keyboard's name. */
+/** What is remembered between runs: the output's name; which input plays, the device's name, the loop's file and its level; the MIDI keyboard's name. */
 export interface RememberedInput {
+  output: string | null;
   kind: "device" | "loop";
   device: string | null;
   loop: string | null;
@@ -61,7 +71,7 @@ export interface RememberedInput {
 }
 
 const KEY = "gridelle.input";
-const NOTHING: RememberedInput = { kind: "device", device: null, loop: null, level: 1, midi: null };
+const NOTHING: RememberedInput = { output: null, kind: "device", device: null, loop: null, level: 1, midi: null };
 
 /** What `text` remembers, as much of it as makes sense; the default device otherwise. */
 export function parseRemembered(text: string | null): RememberedInput {
@@ -71,7 +81,7 @@ export function parseRemembered(text: string | null): RememberedInput {
     const named = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
     const loop = named(data.loop);
     const level = typeof data.level === "number" && Number.isFinite(data.level) ? Math.min(2, Math.max(0, data.level)) : 1;
-    return { kind: data.kind === "loop" && loop ? "loop" : "device", device: named(data.device), loop, level, midi: named(data.midi) };
+    return { output: named(data.output), kind: data.kind === "loop" && loop ? "loop" : "device", device: named(data.device), loop, level, midi: named(data.midi) };
   } catch {
     return NOTHING;
   }
@@ -79,9 +89,9 @@ export function parseRemembered(text: string | null): RememberedInput {
 
 // Storage is missing in tests and can be refused by the webview: then nothing is remembered.
 function remember() {
-  const { kind, device, loop, level, midi } = useInput.getState();
+  const { output, kind, device, loop, level, midi } = useDevices.getState();
   try {
-    localStorage.setItem(KEY, JSON.stringify({ kind, device, loop: loop?.path ?? null, level, midi }));
+    localStorage.setItem(KEY, JSON.stringify({ output, kind, device, loop: loop?.path ?? null, level, midi }));
   } catch {
     // See above.
   }
@@ -101,25 +111,41 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 export async function refreshDevices(): Promise<void> {
   try {
     const { names, default: defaultDevice } = await engine.inputDevices();
-    useInput.setState({ devices: names, defaultDevice });
+    const { names: outputs, default: defaultOutput } = await engine.outputDevices();
+    useDevices.setState({ devices: names, defaultDevice, outputs, defaultOutput });
   } catch {
     // No engine: no devices to list.
   }
   try {
-    useInput.setState({ midiInputs: await engine.midiInputs() });
+    useDevices.setState({ midiInputs: await engine.midiInputs() });
   } catch {
     // No MIDI on this computer: none to list.
   }
 }
 
+/**
+ * Play the preview through the output device `name` (`null`: the default). One that cannot
+ * be used leaves the one before chosen, and says why.
+ */
+export async function chooseOutput(name: string | null): Promise<void> {
+  const before = useDevices.getState().output;
+  useDevices.setState({ output: name, outputProblem: null });
+  try {
+    useDevices.setState({ outputProblem: await engine.setOutputDevice(name) });
+  } catch (error) {
+    useDevices.setState({ output: before, outputProblem: reason(error) });
+  }
+  remember();
+}
+
 /** Play the patch from the MIDI keyboard `name`, or from none. */
 export async function chooseMidi(name: string | null): Promise<void> {
-  useInput.setState({ midi: name, midiProblem: null, midiNote: null });
+  useDevices.setState({ midi: name, midiProblem: null, midiNote: null });
   remember();
   try {
     await engine.connectMidi(name);
   } catch (error) {
-    useInput.setState({ midiProblem: reason(error) });
+    useDevices.setState({ midiProblem: reason(error) });
   }
 }
 
@@ -129,30 +155,30 @@ let listening = false;
 async function listenToMidi(): Promise<void> {
   if (listening) return;
   listening = true;
-  await engine.onMidiNote((pitch, velocity) => useInput.setState({ midiNote: { pitch, held: velocity > 0 } }));
+  await engine.onMidiNote((pitch, velocity) => useDevices.setState({ midiNote: { pitch, held: velocity > 0 } }));
 }
 
 /** Make the device `name` (`null`: the default) the input. */
 export async function chooseDevice(name: string | null): Promise<void> {
-  useInput.setState({ kind: "device", device: name, deviceProblem: null });
+  useDevices.setState({ kind: "device", device: name, deviceProblem: null });
   remember();
   try {
-    useInput.setState({ deviceProblem: await engine.setInputDevice(name) });
+    useDevices.setState({ deviceProblem: await engine.setInputDevice(name) });
   } catch (error) {
-    useInput.setState({ deviceProblem: reason(error) });
+    useDevices.setState({ deviceProblem: reason(error) });
   }
 }
 
 /** Play the sound file at `path` into the patch, over and over from its start. */
 export async function playLoop(path: string): Promise<boolean> {
-  useInput.setState({ loading: true, loopProblem: null });
+  useDevices.setState({ loading: true, loopProblem: null });
   try {
     const info = await engine.setInputLoop(path);
-    useInput.setState({ kind: "loop", loop: { path, info }, loading: false });
+    useDevices.setState({ kind: "loop", loop: { path, info }, loading: false });
     remember();
     return true;
   } catch (error) {
-    useInput.setState({ loading: false, loopProblem: reason(error) });
+    useDevices.setState({ loading: false, loopProblem: reason(error) });
     return false;
   }
 }
@@ -164,7 +190,7 @@ export async function loadLoop(): Promise<void> {
 }
 
 export function setLoopLevel(level: number): void {
-  useInput.setState({ level });
+  useDevices.setState({ level });
   remember();
   void engine.setLoopLevel(level);
 }
@@ -177,10 +203,11 @@ export function restartLoop(): void {
  * Put back what was remembered, once, when the editor starts: the loop, playing, or the
  * device. A loop whose file cannot be read any more leaves the device playing, and says why.
  */
-export async function startInput(): Promise<void> {
+export async function startDevices(): Promise<void> {
   const saved = remembered();
-  useInput.setState({ device: saved.device, level: saved.level });
+  useDevices.setState({ device: saved.device, level: saved.level });
   await refreshDevices();
+  if (saved.output) await chooseOutput(saved.output);
   await listenToMidi();
   // A MIDI keyboard not connected now says so; choosing it again once it is plays it.
   if (saved.midi) await chooseMidi(saved.midi);
@@ -192,9 +219,4 @@ export async function startInput(): Promise<void> {
   // A loop that cannot be read any more says why in its place, and the device plays.
   if (saved.kind === "loop" && saved.loop && (await playLoop(saved.loop))) return;
   await chooseDevice(saved.device);
-}
-
-/** Whether the patch has an Audio In that plays, a Block's inside included: what hears the input. */
-export function hearsInput(modules: readonly ModuleInstance[]): boolean {
-  return modules.some((m) => !m.bypassed && (m.type === "audio-in" || (!!m.block && hearsInput(m.block.modules))));
 }

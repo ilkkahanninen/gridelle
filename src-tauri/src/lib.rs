@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use engine::audio::{Engine, InputDevices};
+use engine::audio::{DeviceList, Engine};
 use engine::input_loop::LoopInfo;
 use engine::pd::{Atom, PdEvent};
 use samples::{SampleFile, SampleInfo, Source, WavetableInfo};
@@ -101,10 +101,23 @@ fn engine_levels(state: State<EngineState>) -> Result<[f32; 4], String> {
     Ok(state.get()?.levels())
 }
 
-/// The audio input devices there are, for the Input pane.
+/// The audio input devices there are, for the Devices pane.
 #[tauri::command]
-fn engine_input_devices(state: State<EngineState>) -> Result<InputDevices, String> {
+fn engine_input_devices(state: State<EngineState>) -> Result<DeviceList, String> {
     Ok(state.get()?.input_devices())
+}
+
+/// The audio output devices there are, for the Devices pane.
+#[tauri::command]
+fn engine_output_devices(state: State<EngineState>) -> Result<DeviceList, String> {
+    Ok(state.get()?.output_devices())
+}
+
+/// Play the preview through a device (none: the default). The answer is a note when that
+/// device is not there; an error when it cannot be used, and the one before plays on.
+#[tauri::command]
+fn engine_set_output_device(state: State<EngineState>, name: Option<String>) -> Result<Option<String>, String> {
+    state.get()?.set_output_device(name)
 }
 
 /// Make a device the input (none: the default). The answer is why it cannot be, if it cannot.
@@ -131,7 +144,7 @@ fn engine_restart_loop(state: State<EngineState>) -> Result<(), String> {
     Ok(())
 }
 
-/// The MIDI inputs there are, for the Input pane.
+/// The MIDI inputs there are, for the Devices pane.
 #[tauri::command]
 fn midi_inputs() -> Result<Vec<String>, String> {
     midi::Midi::inputs()
@@ -145,7 +158,7 @@ fn midi_connect(app: AppHandle, state: State<EngineState>, midi: State<midi::Mid
     midi.connect(name.as_deref(), &to, &app)
 }
 
-/// How far through the loop the input is, 0 to 1, for the Input pane's playhead.
+/// How far through the loop the input is, 0 to 1, for the Devices pane's playhead.
 #[tauri::command]
 fn engine_loop_position(state: State<EngineState>) -> Result<f32, String> {
     Ok(state.get()?.loop_position())
@@ -305,6 +318,8 @@ pub fn run() {
             engine_set_volume,
             engine_levels,
             engine_input_devices,
+            engine_output_devices,
+            engine_set_output_device,
             engine_set_input_device,
             engine_set_input_loop,
             engine_set_loop_level,

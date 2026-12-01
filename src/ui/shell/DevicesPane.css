@@ -10,8 +10,13 @@
   font-size: 13px;
 }
 
-.input-pane .input-warning {
-  color: var(--accent);
+/* A heading over the sections that go together (Audio input, MIDI), a little apart from what is above. */
+.input-group {
+  margin: 6px 0 -6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
 }
 
 .input-pane .input-problem {
