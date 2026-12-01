@@ -13,8 +13,9 @@ use std::collections::HashMap;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use engine::audio::{DeviceList, Engine};
+use engine::audio::{DeviceList, Engine, RecordingStatus};
 use engine::input_loop::LoopInfo;
+use engine::recorder::TakeInfo;
 use engine::pd::{Atom, PdEvent};
 use samples::{SampleFile, SampleInfo, Source, WavetableInfo};
 
@@ -162,6 +163,35 @@ fn midi_connect(app: AppHandle, state: State<EngineState>, midi: State<midi::Mid
 #[tauri::command]
 fn engine_loop_position(state: State<EngineState>) -> Result<f32, String> {
     Ok(state.get()?.loop_position())
+}
+
+/// Start recording a take of what the preview plays; with `waitForKey`, at the first key down.
+#[tauri::command]
+fn engine_start_recording(state: State<EngineState>, wait_for_key: bool) -> Result<(), String> {
+    state.get()?.start_recording(wait_for_key)
+}
+
+#[tauri::command]
+fn engine_recording_status(state: State<EngineState>) -> Result<RecordingStatus, String> {
+    Ok(state.get()?.recording_status())
+}
+
+/// Stop recording and answer the take; `null` when it was still waiting for a key.
+#[tauri::command(async)]
+fn engine_stop_recording(state: State<'_, EngineState>) -> Result<Option<TakeInfo>, String> {
+    state.get()?.stop_recording()
+}
+
+/// Save a copy of the take at the path the save dialog gave, and answer where it went.
+#[tauri::command(async)]
+fn engine_save_take(state: State<'_, EngineState>, path: String) -> Result<String, String> {
+    state.get()?.save_take(&path)
+}
+
+#[tauri::command]
+fn engine_discard_take(state: State<EngineState>) -> Result<(), String> {
+    state.get()?.discard_take();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -325,6 +355,11 @@ pub fn run() {
             engine_set_loop_level,
             engine_restart_loop,
             engine_loop_position,
+            engine_start_recording,
+            engine_recording_status,
+            engine_stop_recording,
+            engine_save_take,
+            engine_discard_take,
             midi_inputs,
             midi_connect,
             engine_scope,

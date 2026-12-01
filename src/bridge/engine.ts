@@ -30,6 +30,24 @@ export interface LoopInfo {
   peaks: number[];
 }
 
+/** How a recording is going. */
+export interface RecordingStatus {
+  /** A take is being recorded, or waits for a key: false once it stopped, by itself too (at its limit). */
+  recording: boolean;
+  /** It waits for a key to go down. */
+  waiting: boolean;
+  seconds: number;
+}
+
+/** A finished take: its length, its picture, whether it stopped at the length limit, and time missing from it. */
+export interface TakeInfo {
+  seconds: number;
+  /** Lowest and highest of each column, left and right mixed. */
+  peaks: number[];
+  limited: boolean;
+  lostMs: number;
+}
+
 /** Patch files by name, e.g. `{ "main.pd": "#N canvas ..." }`. */
 export type PatchFiles = Record<string, string>;
 
@@ -93,6 +111,17 @@ export interface PreviewEngine {
   restartLoop(): Promise<void>;
   /** How far through the loop the input is, 0 to 1. */
   loopPosition(): Promise<number>;
+  /**
+   * Start recording a take of what the preview plays, before the volume, in place of the
+   * last one. With `waitForKey` it starts at the first key to go down.
+   */
+  startRecording(waitForKey: boolean): Promise<void>;
+  recordingStatus(): Promise<RecordingStatus>;
+  /** Stop recording and keep the take, which is the answer; `null` when it was still waiting for a key. */
+  stopRecording(): Promise<TakeInfo | null>;
+  /** Save a copy of the take at `path` (`.wav` added when missing). Resolves to where it went. */
+  saveTake(path: string): Promise<string>;
+  discardTake(): Promise<void>;
   /** The MIDI inputs there are, by name. */
   midiInputs(): Promise<string[]>;
   /**
@@ -121,6 +150,11 @@ const desktopEngine: PreviewEngine = {
   setLoopLevel: (level) => invoke("engine_set_loop_level", { level }),
   restartLoop: () => invoke("engine_restart_loop"),
   loopPosition: () => invoke<number>("engine_loop_position"),
+  startRecording: (waitForKey) => invoke("engine_start_recording", { waitForKey }),
+  recordingStatus: () => invoke<RecordingStatus>("engine_recording_status"),
+  stopRecording: () => invoke<TakeInfo | null>("engine_stop_recording"),
+  saveTake: (path) => invoke<string>("engine_save_take", { path }),
+  discardTake: () => invoke("engine_discard_take"),
   midiInputs: () => invoke<string[]>("midi_inputs"),
   connectMidi: (name) => invoke("midi_connect", { name }),
   onMidiNote: (handler) => listen<{ pitch: number; velocity: number }>("midi-note", (e) => handler(e.payload.pitch, e.payload.velocity)),
@@ -145,6 +179,15 @@ const silentEngine: PreviewEngine = {
   setLoopLevel: async () => {},
   restartLoop: async () => {},
   loopPosition: async () => 0,
+  startRecording: async () => {
+    throw "Recording needs the desktop app.";
+  },
+  recordingStatus: async () => ({ recording: false, waiting: false, seconds: 0 }),
+  stopRecording: async () => null,
+  saveTake: async () => {
+    throw "Recording needs the desktop app.";
+  },
+  discardTake: async () => {},
   midiInputs: async () => [],
   connectMidi: async () => {},
   onMidiNote: async () => () => {},

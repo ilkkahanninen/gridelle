@@ -3,6 +3,7 @@ import { structureKey } from "../../core/compiler/structure";
 import { CPU_HIGH, CPU_OVER, estimateCpu } from "../../core/cost";
 import { usePreview } from "../../state/preview";
 import { hasUnsavedChanges, useEditor } from "../../state/store";
+import { Recorder } from "./Recorder";
 import { SidePaneTabs } from "./SidePanes";
 
 /** What keeps the preview from playing the patch as it is. Nothing while all is well. */
@@ -110,6 +111,7 @@ export function TopBar() {
       </div>
       <div className="topbar-side topbar-side-right">
         <EngineStatus />
+        <Recorder />
         <CpuMeter />
         <SidePaneTabs side="right" />
       </div>

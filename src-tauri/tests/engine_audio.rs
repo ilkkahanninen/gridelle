@@ -85,7 +85,9 @@ fn engine_renders_loaded_patch_to_the_device() {
     assert!((low - 0.6).abs() < 0.01 && (high - 0.6).abs() < 0.01, "scope 2 has the envelope, {low}..{high}");
     let (low, high) = range(&first(2, true));
     assert!(low < -0.45 && high > 0.45 && high < 0.7, "scope 3 has what is heard, {low}..{high}");
-    assert_eq!(range(&first(3, false)), (0.0, 0.0), "a scope the patch does not have is empty");
+    // Slots 4 and 5 are its Value and Pitch, on the voice's pitch.
+    assert_eq!(range(&first(3, false)), (57.0, 57.0), "the Value has the note");
+    assert_eq!(range(&first(5, false)), (0.0, 0.0), "a scope the patch does not have is empty");
     engine.send("notes", vec![Atom::Float(57.0), Atom::Float(0.0)]).unwrap();
     sleep(Duration::from_millis(300));
 
@@ -116,6 +118,58 @@ fn engine_renders_loaded_patch_to_the_device() {
     sleep(Duration::from_millis(150));
     assert!(peak(&engine) > VOLUME * 0.02, "the patch from before still plays");
     engine.send("notes", vec![Atom::Float(60.0), Atom::Float(0.0)]).unwrap();
+    sleep(Duration::from_millis(300));
+
+    // A take of what plays, recorded before the volume: as loud as the patch makes it.
+    let _ = engine.load(&files, "main.pd", &[]).expect("the spike patch loads again");
+    sleep(Duration::from_millis(150));
+    engine.start_recording(false).expect("a take starts");
+    sleep(Duration::from_millis(100));
+    engine.send("notes", vec![Atom::Float(57.0), Atom::Float(100.0)]).unwrap();
+    sleep(Duration::from_millis(300));
+    let heard = peak(&engine);
+    engine.send("notes", vec![Atom::Float(57.0), Atom::Float(0.0)]).unwrap();
+    sleep(Duration::from_millis(100));
+    let status = engine.recording_status();
+    assert!(status.recording && !status.waiting && status.seconds > 0.3, "{status:?}");
+    let info = engine.stop_recording().expect("the take is finished").expect("a take");
+    assert!((0.45..0.7).contains(&info.seconds), "as long as it was recorded for, {} s", info.seconds);
+    assert_eq!(info.lost_ms, 0.0);
+    let saved = std::env::temp_dir().join(format!("gridelle-engine-audio-{}", std::process::id()));
+    let saved = engine.save_take(saved.to_str().unwrap()).expect("the take is saved");
+    assert!(saved.ends_with(".wav"), "{saved}");
+    let take = gridelle_lib::samples::decode_stereo(&saved).expect("a WAV that reads back");
+    std::fs::remove_file(&saved).unwrap();
+    let side = |s: usize| take.samples.iter().skip(s).step_by(2).fold(0.0f32, |m, v| m.max(v.abs()));
+    let (left, right) = (side(0), side(1));
+    assert!(left > 0.01 && right > 0.01, "both sides have the note, {left} and {right}");
+    let ratio = left.max(right) / heard;
+    assert!((50.0..200.0).contains(&ratio), "the take is {ratio} times what is heard at a volume of {VOLUME}");
+
+    // Waiting for a key: nothing before it, the note from its start.
+    engine.start_recording(true).expect("a take is armed");
+    sleep(Duration::from_millis(300));
+    let status = engine.recording_status();
+    assert!(status.recording && status.waiting && status.seconds == 0.0, "{status:?}");
+    engine.send("notes", vec![Atom::Float(57.0), Atom::Float(100.0)]).unwrap();
+    let pressed = std::time::Instant::now();
+    sleep(Duration::from_millis(300));
+    assert!(!engine.recording_status().waiting, "the key started it");
+    let info = engine.stop_recording().expect("the take is finished").expect("a take");
+    let since = pressed.elapsed().as_secs_f64();
+    assert!(info.seconds <= since + 0.05 && info.seconds > since - 0.1, "the take is the time since the key, {} s of {since}", info.seconds);
+    let saved = std::env::temp_dir().join(format!("gridelle-engine-audio-key-{}.wav", std::process::id()));
+    let saved = engine.save_take(saved.to_str().unwrap()).expect("the take is saved");
+    let take = gridelle_lib::samples::decode_stereo(&saved).expect("a WAV that reads back");
+    std::fs::remove_file(&saved).unwrap();
+    let start = take.samples[..engine.sample_rate() as usize / 50 * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    assert!(start > 0.01, "the note is there within its first 20 ms, peak {start}");
+    engine.send("notes", vec![Atom::Float(57.0), Atom::Float(0.0)]).unwrap();
+    // A take still waiting is no take; a take thrown away cannot be saved.
+    engine.start_recording(true).unwrap();
+    assert!(engine.stop_recording().unwrap().is_none(), "no take without a key");
+    engine.discard_take();
+    assert!(engine.save_take(&saved).is_err());
     sleep(Duration::from_millis(300));
 
     let events = events.lock().unwrap();

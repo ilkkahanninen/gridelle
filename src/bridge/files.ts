@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { ask, message, open } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { SampleSource } from "../core/compiler";
 import type { SoundFile } from "./engine";
@@ -98,6 +98,15 @@ export async function pickSoundFile(): Promise<string | null> {
   const path = await open({ multiple: false, directory: false, filters: [{ name: "Sound", extensions: SOUND_EXTENSIONS }] });
   return typeof path === "string" ? path : null;
 }
+
+/** Ask where to save a take, offering `name`. Resolves to `null` if the user cancels. */
+export async function pickTakePath(name: string): Promise<string | null> {
+  const path = await save({ defaultPath: name, filters: [{ name: "WAV", extensions: ["wav"] }], title: "Save the take" });
+  return typeof path === "string" ? path : null;
+}
+
+/** Show a file in the file manager. */
+export const revealFile = (path: string) => revealItemInDir(path);
 
 /** What the editor shows of a sound file. */
 export interface SoundInfo {

@@ -10,12 +10,14 @@
 //! - the cpal output callback renders Pd blocks and applies queued messages;
 //! - the cpal input callback, while there is one, writes samples for the output callback;
 //! - a forwarder thread hands Pd's output (screen text, LED, console) to the app;
+//! - while a take is recorded, its writer thread drains what the callback pushes to a file
+//!   (`recorder.rs`);
 //! - callers (Tauri commands) only queue messages or swap patches under the Pd lock.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -27,6 +29,7 @@ use serde::Serialize;
 
 use super::input_loop::{LoopControl, LoopInfo, LoopReader, LoopSound};
 use super::pd::{Atom, Binding, Patch, Pd, PdEvent};
+use super::recorder::{self, Recording, Take, TakeInfo};
 use super::scope::{self, ScopeStore};
 use crate::samples::{self, SampleFile};
 
@@ -138,6 +141,12 @@ struct Shared {
     input_change: Mutex<Option<Option<Feed>>>,
     /// A loop's level, its restarts and where it is: set and read while it plays.
     looping: LoopControl,
+    /// The take being recorded: where the callback pushes what it plays, before the volume.
+    recording: Mutex<Option<rtrb::Producer<f32>>>,
+    /// The take waits for a key to go down before it starts.
+    armed: AtomicBool,
+    /// Frames the callback could not push, the ring being full.
+    lost: AtomicU64,
 }
 
 fn load(a: &AtomicU32) -> f32 {
@@ -160,6 +169,24 @@ struct Loaded {
     dir: PathBuf,
 }
 
+/// The take being recorded, the last one finished, and the number of the next one's file.
+#[derive(Default)]
+struct Recorder {
+    recording: Option<Recording>,
+    take: Option<Take>,
+    next: u32,
+}
+
+/// How a recording is going, for the top bar.
+#[derive(Debug, Clone, Serialize)]
+pub struct RecordingStatus {
+    /// A take is being recorded, or waits for a key: false once it stopped, by itself too.
+    pub recording: bool,
+    /// It waits for a key to go down.
+    pub waiting: bool,
+    pub seconds: f64,
+}
+
 pub struct Engine {
     shared: Arc<Shared>,
     queue: Messenger,
@@ -169,6 +196,7 @@ pub struct Engine {
     /// The audio input: a device open only while the loaded patch uses it, or a loop.
     input: Mutex<Input>,
     scopes: Arc<ScopeStore>,
+    recorder: Mutex<Recorder>,
     sample_rate: u32,
     revision: AtomicU64,
 }
@@ -207,6 +235,9 @@ impl Engine {
             levels: Default::default(),
             input_change: Mutex::new(None),
             looping: LoopControl::default(),
+            recording: Mutex::new(None),
+            armed: AtomicBool::new(false),
+            lost: AtomicU64::new(0),
         });
         let (producer, consumer) = rtrb::RingBuffer::<Message>::new(1024);
         let scopes = Arc::new(ScopeStore::new());
@@ -221,6 +252,7 @@ impl Engine {
             output: Mutex::new(Output { stream: Some(stream), name: None }),
             input: Mutex::new(Input { source: Source::Device(None), wanted: false, device: None, looping: None }),
             scopes,
+            recorder: Mutex::default(),
             sample_rate,
             revision: AtomicU64::new(0),
         })
@@ -411,6 +443,88 @@ impl Engine {
     /// How far through the loop playing the input is, 0 to 1.
     pub fn loop_position(&self) -> f32 {
         self.shared.looping.position()
+    }
+
+    /// Start recording a take of what the preview plays, before the volume, in place of the
+    /// last one. With `wait_for_key` it starts at the first key to go down.
+    pub fn start_recording(&self, wait_for_key: bool) -> Result<(), String> {
+        let mut recorder = self.recorder.lock().unwrap();
+        self.end_recording(&mut recorder);
+        if let Some(take) = recorder.take.take() {
+            let _ = fs::remove_file(take.path);
+        }
+        let dir = preview_dir().join("takes");
+        fs::create_dir_all(&dir).map_err(|e| format!("The take could not be written ({e})."))?;
+        let path = dir.join(format!("take-{}.wav", recorder.next));
+        recorder.next += 1;
+        let (recording, producer) = Recording::start(path, self.sample_rate, recorder::MAX_SECONDS * self.sample_rate as u64)?;
+        self.shared.lost.store(0, Ordering::Relaxed);
+        self.shared.armed.store(wait_for_key, Ordering::Relaxed);
+        *self.shared.recording.lock().unwrap() = Some(producer);
+        recorder.recording = Some(recording);
+        Ok(())
+    }
+
+    /// How the recording is going.
+    pub fn recording_status(&self) -> RecordingStatus {
+        let recorder = self.recorder.lock().unwrap();
+        match &recorder.recording {
+            Some(recording) if !recording.stopped() => RecordingStatus {
+                recording: true,
+                waiting: self.shared.armed.load(Ordering::Relaxed),
+                seconds: recording.seconds(),
+            },
+            _ => RecordingStatus { recording: false, waiting: false, seconds: recorder.take.as_ref().map_or(0.0, |t| t.info.seconds) },
+        }
+    }
+
+    /// Stop recording and keep the take, which is answered; or the one kept, when it had
+    /// stopped by itself. A take still waiting for a key is no take: none.
+    pub fn stop_recording(&self) -> Result<Option<TakeInfo>, String> {
+        let mut recorder = self.recorder.lock().unwrap();
+        if let Some(recording) = recorder.recording.take() {
+            // The callback pushes no more once its end of the ring is taken from it.
+            drop(self.shared.recording.lock().unwrap().take());
+            let waited = self.shared.armed.swap(false, Ordering::Relaxed);
+            let take = recording.finish(self.shared.lost.load(Ordering::Relaxed))?;
+            if waited {
+                let _ = fs::remove_file(take.path);
+                return Ok(None);
+            }
+            recorder.take = Some(take);
+        }
+        Ok(recorder.take.as_ref().map(|take| take.info.clone()))
+    }
+
+    /// End the recording, if there is one, and throw it away.
+    fn end_recording(&self, recorder: &mut Recorder) {
+        if let Some(recording) = recorder.recording.take() {
+            drop(self.shared.recording.lock().unwrap().take());
+            self.shared.armed.store(false, Ordering::Relaxed);
+            if let Ok(take) = recording.finish(0) {
+                let _ = fs::remove_file(take.path);
+            }
+        }
+    }
+
+    /// Save a copy of the take at `path` (`.wav` added when it does not end so), keeping it.
+    /// Answers where it went.
+    pub fn save_take(&self, path: &str) -> Result<String, String> {
+        let recorder = self.recorder.lock().unwrap();
+        let take = recorder.take.as_ref().ok_or("There is no take to save.")?;
+        let mut to = PathBuf::from(path);
+        if !to.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
+            to.as_mut_os_string().push(".wav");
+        }
+        fs::copy(&take.path, &to).map_err(|e| format!("The take could not be saved ({e})."))?;
+        Ok(to.to_string_lossy().into_owned())
+    }
+
+    /// Throw the take away.
+    pub fn discard_take(&self) {
+        if let Some(take) = self.recorder.lock().unwrap().take.take() {
+            let _ = fs::remove_file(take.path);
+        }
     }
 
     /// Replace the running patch with `files` (name → Pd text) and the sound files `sounds`;
@@ -663,7 +777,9 @@ where
     let mut looped: Option<LoopReader> = None;
     // Start "empty" so the first frame renders a fresh block.
     let mut pos = block_len;
-    let mut gain = 0.0f32;
+    // The reload fade, which a take is recorded after, and the volume, which it is recorded before.
+    let mut fade_gain = 0.0f32;
+    let mut volume_gain = load(&shared.volume);
     let step = 1.0 / (config.sample_rate as f32 * FADE_MS as f32 / 1000.0);
 
     let callback = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
@@ -671,10 +787,22 @@ where
         let Some(mut pd) = Pd::try_lock() else {
             // A patch swap holds the lock; it only happens after the fade-out.
             data.fill(silence);
-            gain = 0.0;
+            fade_gain = 0.0;
+            // A take goes on through it, silent, so that its time stays true.
+            if !shared.armed.load(Ordering::Relaxed) {
+                if let Ok(mut slot) = shared.recording.try_lock() {
+                    if let Some(take) = slot.as_mut() {
+                        for _ in 0..data.len() / channels.max(1) {
+                            recorder::push_frame(take, 0.0, 0.0);
+                        }
+                    }
+                }
+            }
             return;
         };
+        let mut key_down = false;
         while let Ok(message) = queue.pop() {
+            key_down |= recorder::is_note_on(&message.recv, &message.atoms);
             pd.send(&message.recv, &message.atoms);
         }
         // The audio input was opened, closed or made a loop since the last callback.
@@ -690,7 +818,20 @@ where
             }
         }
 
-        let target = load(&shared.fade) * load(&shared.volume);
+        // The take being recorded, unless it is waiting for a key that has not come.
+        let mut slot = shared.recording.try_lock().ok();
+        let mut take = slot.as_deref_mut().and_then(Option::as_mut).filter(|take| !take.is_abandoned());
+        if take.is_some() && shared.armed.load(Ordering::Relaxed) {
+            if key_down {
+                shared.armed.store(false, Ordering::Relaxed);
+            } else {
+                take = None;
+            }
+        }
+        let mut lost = 0u64;
+
+        let fade = load(&shared.fade);
+        let volume = load(&shared.volume);
         let (mut out_left, mut out_right) = (0.0f32, 0.0f32);
         for frame in data.chunks_mut(channels) {
             if pos >= block_len {
@@ -706,8 +847,15 @@ where
                 pd.process_with_input(&input_block, &mut block);
                 pos = 0;
             }
-            gain += (target - gain).clamp(-step, step);
-            let (left, right) = (block[pos] * gain, block[pos + 1] * gain);
+            fade_gain += (fade - fade_gain).clamp(-step, step);
+            volume_gain += (volume - volume_gain).clamp(-step, step);
+            let (left, right) = (block[pos] * fade_gain, block[pos + 1] * fade_gain);
+            if let Some(take) = take.as_deref_mut() {
+                if !recorder::push_frame(take, left, right) {
+                    lost += 1;
+                }
+            }
+            let (left, right) = (left * volume_gain, right * volume_gain);
             scopes.write(&block[pos + 2..pos + PD_OUTPUTS]);
             pos += PD_OUTPUTS;
             out_left = out_left.max(left.abs());
@@ -724,6 +872,9 @@ where
         }
         raise(&shared.levels[2], out_left);
         raise(&shared.levels[3], out_right);
+        if lost > 0 {
+            shared.lost.fetch_add(lost, Ordering::Relaxed);
+        }
     };
 
     device
