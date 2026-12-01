@@ -34,6 +34,10 @@ import { isStereo,
   NOTE_PRIORITIES,
   voicingOf,
   type Voicing,
+  MAX_TRANSPOSE_OCTAVES,
+  MAX_TRANSPOSE_SEMITONES,
+  transposeOf,
+  type Transpose,
   MAX_MODULE_NAME,
   MAX_PAGES,
   MAX_TAPE_SECONDS,
@@ -958,6 +962,26 @@ export function setStereo(doc: PatchDocument, stereo: boolean): PatchDocument {
   if (!stereo) return { ...doc, mono: true };
   const { mono: _, ...rest } = doc;
   return rest;
+}
+
+/**
+ * Transpose the patch: whole octaves and semitones, each kept within its range. None is the
+ * field's absence, so a patch transposed and back is the patch it was.
+ */
+export function setTranspose(doc: PatchDocument, change: Partial<Transpose>): PatchDocument {
+  const current = transposeOf(doc);
+  const within = (value: number | undefined, was: number, limit: number) =>
+    value === undefined || !Number.isFinite(value) ? was : Math.max(-limit, Math.min(limit, Math.round(value))) || 0;
+  const next: Transpose = {
+    octaves: within(change.octaves, current.octaves, MAX_TRANSPOSE_OCTAVES),
+    semitones: within(change.semitones, current.semitones, MAX_TRANSPOSE_SEMITONES),
+  };
+  if (next.octaves === current.octaves && next.semitones === current.semitones) return doc;
+  if (next.octaves === 0 && next.semitones === 0) {
+    const { transpose: _, ...rest } = doc;
+    return rest;
+  }
+  return { ...doc, transpose: next };
 }
 
 /** Change how the voices play notes. */

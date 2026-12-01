@@ -52,6 +52,7 @@ import {
   setParam,
   setSample,
   setVoices,
+  setTranspose,
   setVoicing,
   setWavetable,
   setPrecord,
@@ -60,7 +61,7 @@ import {
 import { containerOf, placement } from "./area";
 import { exportFolderName, parseDocument, serializeDocument } from "./serialize";
 import { commentLayout, MAX_COMMENT } from "./comment";
-import { DEFAULT_VOICING, emptyDocument, type PatchDocument } from "./types";
+import { DEFAULT_VOICING, emptyDocument, transposition, type PatchDocument } from "./types";
 
 const port = (module: string, p: string) => ({ module, port: p });
 
@@ -926,6 +927,35 @@ describe("voice settings", () => {
     expect(parseDocument(serializeDocument(set)).voicing).toEqual(set.voicing);
     const bad = JSON.parse(serializeDocument(set));
     bad.voicing.priority = "loudest";
+    expect(() => parseDocument(JSON.stringify(bad))).toThrow();
+  });
+});
+
+describe("the patch's transposition", () => {
+  const doc = emptyDocument();
+
+  it("is whole octaves and semitones within their ranges, and nothing when it is none", () => {
+    expect(transposition(doc)).toBe(0);
+    expect(setTranspose(doc, {})).toBe(doc);
+    expect(setTranspose(doc, { octaves: 0, semitones: 0 })).toBe(doc);
+    const up = setTranspose(doc, { octaves: 1, semitones: -5 });
+    expect(up.transpose).toEqual({ octaves: 1, semitones: -5 });
+    expect(transposition(up)).toBe(7);
+    // Each setting changes alone, and keeps to its range and to whole numbers.
+    expect(setTranspose(up, { semitones: 2.4 }).transpose).toEqual({ octaves: 1, semitones: 2 });
+    expect(setTranspose(up, { octaves: 9, semitones: -30 }).transpose).toEqual({ octaves: 4, semitones: -12 });
+    expect(setTranspose(up, { octaves: Number.NaN })).toBe(up);
+    expect(setTranspose(up, { octaves: 1 })).toBe(up);
+    // Back to none, the field goes: the patch is the patch it was.
+    expect(setTranspose(up, { octaves: 0, semitones: 0 })).toEqual(doc);
+    expect("transpose" in setTranspose(up, { octaves: 0, semitones: 0 })).toBe(false);
+  });
+
+  it("is saved and read back, and a file with a transposition that is not whole is refused", () => {
+    const up = setTranspose(doc, { octaves: -2, semitones: 3 });
+    expect(parseDocument(serializeDocument(up)).transpose).toEqual({ octaves: -2, semitones: 3 });
+    const bad = JSON.parse(serializeDocument(up));
+    bad.transpose.semitones = 0.5;
     expect(() => parseDocument(JSON.stringify(bad))).toThrow();
   });
 });

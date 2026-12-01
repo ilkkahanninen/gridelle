@@ -1,6 +1,6 @@
 import { isStereo } from "../model/types";
 import { containerOf, groupParent, groupsOf, placement } from "../model/area";
-import { DOCUMENT_VERSION, notesAtOnce, voicingOf, type BlockContent, type BlockPort, type PatchDocument } from "../model/types";
+import { DOCUMENT_VERSION, notesAtOnce, transposition, voicingOf, type BlockContent, type BlockPort, type PatchDocument } from "../model/types";
 import { defOf } from "../modules/block";
 import { getModuleDef } from "../modules/registry";
 
@@ -63,6 +63,9 @@ export function structureKey(doc: PatchDocument): string {
     // Mono or stereo: which modules run twice, and how each cable is wired.
     isStereo(doc),
     [mode, mode === "mono" ? [priority, legato] : null],
+    // What the notes are transposed by, which is built into the patch; changing it reloads,
+    // so that no key is held across it with nowhere for its note-off to go.
+    transposition(doc),
     // The unison groups: their sizes, and whether they are in the voices.
     groupsOf(doc).map((g) => [g.id, g.size, groupParent(doc, g)]),
     // A comment is not in the patch: neither its text nor where it is.

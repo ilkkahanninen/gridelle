@@ -1,6 +1,6 @@
 import { MAIN, VOICE, type ContainerKey } from "../model/area";
 import { NOTE_PRIORITIES, sampleLetter, type ModuleId, type PatchDocument } from "../model/types";
-import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
+import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, TRANSPOSE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
 import { pdNumber, PdPatch, type Box, type Position } from "../pd/patch";
 import {
   argumentValues,
@@ -308,12 +308,18 @@ export function emitMain(doc: PatchDocument, analysis: Analysis): string {
   const patch = new PdPatch();
   const column = (row: number): Position => ({ x: MARGIN.x, y: MARGIN.y + row * 35 });
 
-  // Keys and MIDI arrive as "pitch velocity". The voices get the keyboard's notes, or a note
-  // module's (an arpeggiator's). In poly mode [poly] picks the voice, in mono [ge-mono]
-  // picks the one note from the held keys, and [clone] hosts the voices. A voice takes
-  // "pitch velocity legato".
+  // Keys and MIDI arrive as "pitch velocity", transposed here first when the patch says so:
+  // everything that takes notes takes them from `notes` below. The voices get the keyboard's
+  // notes, or a note module's (an arpeggiator's). In poly mode [poly] picks the voice, in mono
+  // [ge-mono] picks the one note from the held keys, and [clone] hosts the voices. A voice
+  // takes "pitch velocity legato".
   const { mode, priority, legato } = analysis.voicing;
-  const notes = patch.obj("r notes", column(0));
+  const host = patch.obj("r notes", column(0));
+  let notes = host;
+  if (analysis.transpose !== 0) {
+    notes = patch.obj(`${TRANSPOSE_ABSTRACTION} ${analysis.transpose}`, { x: MARGIN.x + CELL.x, y: column(0).y });
+    patch.connect(host, 0, notes, 0);
+  }
   let entry: Box;
   let last: Box;
   let poly: Box | null = null;
@@ -366,6 +372,7 @@ export function emitMain(doc: PatchDocument, analysis: Analysis): string {
   // Outside the voices, an input that follows the note follows the keyboard.
   if (analysis.keyboard) {
     contents.voiceSource = patch.obj(KEYBOARD_ABSTRACTION, { x: MARGIN.x + CELL.x, y: column(6).y });
+    patch.connect(notes, 0, contents.voiceSource, 0);
     wire.precords();
   }
 

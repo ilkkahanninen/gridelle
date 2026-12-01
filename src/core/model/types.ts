@@ -244,6 +244,12 @@ export interface PatchDocument {
    */
   mono?: boolean;
   /**
+   * What is added to every note's pitch where it comes into the patch, before any module
+   * gets it: the voices, mono's choice of key, an Arpeggiator, the keyboard outside the
+   * voices. None when absent.
+   */
+  transpose?: Transpose;
+  /**
    * The voice area: the modules whose tiles lie inside it run once in every voice, the
    * others once for the whole patch. Its first row is its header. See `model/area.ts`.
    */
@@ -268,6 +274,25 @@ export interface PatchDocument {
 
 export const MIN_VOICES = 1;
 export const MAX_VOICES = 16;
+
+/** The patch's transposition, in whole octaves and semitones (`PatchDocument.transpose`). */
+export interface Transpose {
+  octaves: number;
+  semitones: number;
+}
+
+/** How far the patch transposes either way: as far as the Transpose module goes. */
+export const MAX_TRANSPOSE_OCTAVES = 4;
+export const MAX_TRANSPOSE_SEMITONES = 12;
+
+/** No transposition: one object, so that what reads it gets the same thing each time. */
+export const NO_TRANSPOSE: Transpose = { octaves: 0, semitones: 0 };
+export const transposeOf = (doc: Pick<PatchDocument, "transpose">): Transpose => doc.transpose ?? NO_TRANSPOSE;
+/** What the patch adds to every note's pitch, in semitones. */
+export const transposition = (doc: Pick<PatchDocument, "transpose">): number => {
+  const { octaves, semitones } = transposeOf(doc);
+  return octaves * 12 + semitones;
+};
 
 /** Whether a patch carries stereo where it flows: unless it says it is mono. */
 export const isStereo = (doc: Pick<PatchDocument, "mono">): boolean => !doc.mono;

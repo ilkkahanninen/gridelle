@@ -124,11 +124,15 @@ export function parseDocument(text: string): PatchDocument {
       (voicing.mode === "poly" || voicing.mode === "mono") &&
       NOTE_PRIORITIES.includes(voicing.priority as NotePriority) &&
       typeof voicing.legato === "boolean");
+  // Whole numbers; how far they go is for the compiler to say (`transpose`).
+  const transpose = data.transpose;
+  const transposeOk = transpose === undefined || (isRecord(transpose) && Number.isInteger(transpose.octaves) && Number.isInteger(transpose.semitones));
   if (
     typeof data.name !== "string" ||
     typeof data.voices !== "number" ||
     (data.mono !== undefined && typeof data.mono !== "boolean") ||
     !voicingOk ||
+    !transposeOk ||
     !areaOk ||
     !groupsOk ||
     !modulesOk ||

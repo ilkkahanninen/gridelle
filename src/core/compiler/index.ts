@@ -1,5 +1,5 @@
 import type { ModuleId, PatchDocument } from "../model/types";
-import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
+import { AUX_BUTTON_ABSTRACTION, KEYBOARD_ABSTRACTION, MONO_ABSTRACTION, PLACE_ABSTRACTION, TRANSPOSE_ABSTRACTION, VOICE_ABSTRACTION } from "../modules/registry";
 import { objectClasses } from "../pd/inspect";
 import { isPdObject } from "../pd/vanilla049";
 import { CPU_OVER, estimateFromAnalysis } from "../cost";
@@ -111,6 +111,7 @@ export function compile(doc: PatchDocument, library: AbstractionLibrary): Compil
     [
       VOICE_ABSTRACTION,
       ...(analysis.voicing.mode === "mono" ? [MONO_ABSTRACTION] : []),
+      ...(analysis.transpose !== 0 ? [TRANSPOSE_ABSTRACTION] : []),
       ...analysis.modules.map((m) => m.pd),
       // A cable from a unison group's shelf gets its copy's place from a helper.
       ...(analysis.groups.some((g) => analysis.wires.some((w) => w.from === g.group.id)) ? [PLACE_ABSTRACTION] : []),

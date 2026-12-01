@@ -85,7 +85,7 @@ describe("a patch", () => {
         { op: "add", type: "audio-out", after: "verb.out" },
         { op: "knob", page: 1, knob: 1, setting: "filter.cutoff" },
         { op: "page_name", page: 1, name: "Tone" },
-        { op: "patch", voices: 6 },
+        { op: "patch", voices: 6, transposeOctaves: -1, transposeSemitones: 2 },
       ],
     });
     expect(report).toContain("No problems.");
@@ -94,6 +94,7 @@ describe("a patch", () => {
     const patch = JSON.parse(await ok("get_patch"));
     expect(patch.unsavedChanges).toBe(true);
     expect(patch.voices).toEqual({ mode: "poly", count: 6 });
+    expect(patch.transpose).toEqual({ octaves: -1, semitones: 2 });
     const where = Object.fromEntries(patch.modules.map((m: { type: string; in: string }) => [m.type, m.in]));
     expect(where).toEqual({ "osc-saw": "voices", "filter-lp": "voices", amp: "voices", "env-adsr": "voices", "fx-reverb": "outside", "audio-out": "outside" });
     const filter = patch.modules.find((m: { type: string }) => m.type === "filter-lp");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { abstractionLibrary } from "../pdlib";
 import { abstractionInterface, objectBoxes, objectClasses } from "../pd/inspect";
 import { isPdObject } from "../pd/vanilla049";
-import { KEYBOARD_ABSTRACTION, moduleDefs, SYNC_INPUT, SYNC_MODE_PARAM, VOICE_ABSTRACTION } from "./registry";
+import { KEYBOARD_ABSTRACTION, TRANSPOSE_ABSTRACTION, moduleDefs, SYNC_INPUT, SYNC_MODE_PARAM, VOICE_ABSTRACTION } from "./registry";
 import type { PortDef } from "./types";
 
 describe("module registry", () => {
@@ -153,9 +153,13 @@ describe("module registry", () => {
   it("has a voice abstraction with a note inlet and pitch, gate and velocity outlets", () => {
     const voice = abstractionInterface(abstractionLibrary[VOICE_ABSTRACTION]);
     expect(voice).toMatchObject({ controlInlets: 1, signalInlets: 0, signalOutlets: 3, params: [] });
-    // The keyboard gives the same three, from every key, with no inlet: it listens to the notes itself.
+    // The keyboard gives the same three, from every key: its inlet takes the notes main.pd
+    // hands on, transposed where the patch says so.
     const keyboard = abstractionInterface(abstractionLibrary[KEYBOARD_ABSTRACTION]);
-    expect(keyboard).toMatchObject({ inlets: [], outlets: ["signal", "signal", "signal"], params: [] });
+    expect(keyboard).toMatchObject({ inlets: ["control"], outlets: ["signal", "signal", "signal"], params: [] });
+    // The transposition: notes in, notes out.
+    const transpose = abstractionInterface(abstractionLibrary[TRANSPOSE_ABSTRACTION]);
+    expect(transpose).toMatchObject({ inlets: ["control"], outlets: ["control"], params: [] });
   });
 });
 

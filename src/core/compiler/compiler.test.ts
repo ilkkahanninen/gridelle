@@ -133,6 +133,49 @@ describe("compile", () => {
     expect(objectBoxes(outside["main.pd"]).map((b) => b.name)).toEqual(expect.arrayContaining(["ge-keyboard", "ge-keys"]));
   });
 
+  describe("transposition", () => {
+    const boxes = (text: string) => objectBoxes(text).map((b) => [b.name, ...b.args].join(" "));
+    const at = (text: string, name: string) => objectBoxes(text).findIndex((b) => b.name === name);
+
+    it("transposes the notes where they come in, before anything takes them", () => {
+      const { files } = compile(ops.setTranspose(fixtures["shared-lfo"], { octaves: 1, semitones: -5 }), abstractionLibrary);
+      const main = files["main.pd"];
+      expect(boxes(main)).toContain("ge-transpose 7");
+      expect(Object.keys(files)).toContain("ge-transpose.pd");
+      // [r notes] goes only to the transposition, which goes to the voices' [poly] (through
+      // its [unpack]) and to the keyboard outside the voices.
+      const notes = at(main, "r");
+      const transpose = at(main, "ge-transpose");
+      expect(main.match(new RegExp(`#X connect ${notes} 0 `, "g"))).toHaveLength(1);
+      expect(main).toContain(`#X connect ${notes} 0 ${transpose} 0;`);
+      expect(main).toContain(`#X connect ${transpose} 0 ${at(main, "unpack")} 0;`);
+      expect(main).toContain(`#X connect ${transpose} 0 ${at(main, "ge-keyboard")} 0;`);
+    });
+
+    it("reaches mono's choice of key and an Arpeggiator too", () => {
+      const mono = compile(ops.setVoicing(ops.setTranspose(basicSynth, { semitones: 3 }), { mode: "mono" }), abstractionLibrary).files["main.pd"];
+      expect(mono).toContain(`#X connect ${at(mono, "ge-transpose")} 0 ${at(mono, "ge-mono")} 0;`);
+      const arp = compile(ops.setTranspose(fixtures.arpeggio, { octaves: -1 }), abstractionLibrary).files["main.pd"];
+      expect(boxes(arp)).toContain("ge-transpose -12");
+      expect(arp).toContain(`#X connect ${at(arp, "ge-transpose")} 0 ${at(arp, "ge-arpeggiator")} 0;`);
+    });
+
+    it("is not there when the patch does not transpose, and reloads when it changes", () => {
+      const { files } = compile(basicSynth, abstractionLibrary);
+      expect(boxes(files["main.pd"]).some((b) => b.startsWith("ge-transpose"))).toBe(false);
+      expect(files["ge-transpose.pd"]).toBeUndefined();
+      const key = structureKey(basicSynth);
+      expect(structureKey(ops.setTranspose(basicSynth, { semitones: 1 }))).not.toBe(key);
+      // An octave up and twelve semitones down is no transposition at all.
+      expect(structureKey(ops.setTranspose(basicSynth, { octaves: 1, semitones: -12 }))).toBe(key);
+    });
+
+    it("refuses a file that transposes further than the settings go", () => {
+      expect(codes({ ...basicSynth, transpose: { octaves: 5, semitones: 0 } })).toContain("transpose");
+      expect(codes(ops.setTranspose(basicSynth, { octaves: -4, semitones: -12 }))).not.toContain("transpose");
+    });
+  });
+
   describe("voice behaviour", () => {
     const voiced = (voicing: Partial<Voicing>, voices = 4) => ({ ...basicSynth, voices, voicing: { ...DEFAULT_VOICING, ...voicing } });
     const boxes = (text: string) => objectBoxes(text).map((b) => [b.name, ...b.args].join(" "));

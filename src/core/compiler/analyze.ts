@@ -13,6 +13,10 @@ import {
   notesAtOnce,
   sampleLetter,
   voicingOf,
+  MAX_TRANSPOSE_OCTAVES,
+  MAX_TRANSPOSE_SEMITONES,
+  transposeOf,
+  transposition,
   type ModuleId,
   type ModuleInstance,
   type PatchDocument,
@@ -50,6 +54,7 @@ export interface Diagnostic {
     | "input-in-use"
     | "feedback-loop"
     | "voice-count"
+    | "transpose"
     | "misplaced"
     | "no-output"
     | "bad-knob"
@@ -191,6 +196,8 @@ export interface Analysis {
   pages: ResolvedPage[];
   /** How the voices play notes, and how many voices run (`[clone]`'s count). */
   voicing: Voicing;
+  /** What every note's pitch is transposed by where it comes in, in semitones. */
+  transpose: number;
   copies: number;
   /** The unison groups, in the order of the document. */
   groups: ResolvedGroup[];
@@ -263,6 +270,10 @@ export function analyze(edited: PatchDocument): Analysis {
     error("voice-count", `Voice count must be a whole number from ${MIN_VOICES} to ${MAX_VOICES}.`);
   } else if (!NOTE_PRIORITIES.includes(voicing.priority)) {
     error("voice-count", "The voices' note priority is not one there is.");
+  }
+  const { octaves, semitones } = transposeOf(doc);
+  if (Math.abs(octaves) > MAX_TRANSPOSE_OCTAVES || Math.abs(semitones) > MAX_TRANSPOSE_SEMITONES) {
+    error("transpose", `The patch transposes by up to ${MAX_TRANSPOSE_OCTAVES} octaves and ${MAX_TRANSPOSE_SEMITONES} semitones either way.`);
   }
 
   // The unison groups: each inside the voice area or out of it, and clear of the others.
@@ -716,6 +727,7 @@ export function analyze(edited: PatchDocument): Analysis {
     samples,
     pages,
     voicing,
+    transpose: transposition(doc),
     copies: notesAtOnce(doc),
     groups,
     keyboard,

@@ -1,7 +1,7 @@
 import { estimateCpu } from "../core/cost";
 import { containerOf, groupParent, groupsOf, MAIN, tileArea, VOICE } from "../core/model/area";
 import { pageAt, pageInUse, paramValue, sampleAt } from "../core/model/ops";
-import { MAX_PAGES, SAMPLE_SLOTS, isStereo, sampleLetter, voicingOf, type ModuleInstance, type PatchDocument, type PortRef } from "../core/model/types";
+import { MAX_PAGES, SAMPLE_SLOTS, isStereo, sampleLetter, transposeOf, transposition, voicingOf, type ModuleInstance, type PatchDocument, type PortRef } from "../core/model/types";
 import { defOf } from "../core/modules/block";
 import { BROWSER_ORDER, CATEGORY_NAMES } from "../core/modules/categories";
 import { MODULE_DOCS } from "../core/modules/docs";
@@ -209,6 +209,8 @@ export function describePatch(session: Session): string {
       unsavedChanges: session.unsaved,
       voices: voicing.mode === "mono" ? { mode: "mono", priority: voicing.priority, legato: voicing.legato } : { mode: "poly", count: doc.voices },
       channels: isStereo(doc) ? "stereo" : "mono",
+      // What every note is transposed by, when it is.
+      ...(transposition(doc) !== 0 ? { transpose: transposeOf(doc) } : {}),
       voiceArea: { ...doc.voiceArea, shelfOutputs: VOICE_SHELF.map((p) => `${VOICES}.${p.id}`), notesInput: `${VOICES}.notes` },
       groups: groupsOf(doc).map((group) => ({
         id: group.id,

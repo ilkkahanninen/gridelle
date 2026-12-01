@@ -1345,6 +1345,11 @@ export const KEYBOARD_ABSTRACTION = "ge-keyboard";
  * and with argument 1 lights the LED while Latched is on.
  */
 export const AUX_BUTTON_ABSTRACTION = "ge-aux-button";
+/**
+ * The patch's transposition, between `[r notes]` and everything that takes notes, in
+ * `main.pd`; its argument is the semitones. Only in a patch that transposes.
+ */
+export const TRANSPOSE_ABSTRACTION = "ge-transpose";
 /** The mono note allocator: one note at a time from the held keys, by priority, legato or not. */
 export const MONO_ABSTRACTION = "ge-mono";
 /** A unison group's copy's place among the copies, from its number and their count: what the group's shelf gives. */

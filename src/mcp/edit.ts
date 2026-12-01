@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AREA_BORDER, containerAt, containerOf, groupsOf, interior, MAIN, shelfPorts, VOICE, VOICE_NOTES } from "../core/model/area";
 import { blockProblem, makeBlock, unpackBlock } from "../core/model/block";
 import * as ops from "../core/model/ops";
-import { KNOBS_PER_PAGE, MAX_PAGES, MAX_TAPE_SECONDS, MAX_UNISON, MAX_VOICES, MIN_UNISON, MIN_VOICES, SAMPLE_SLOTS, sampleLetter, type Area, type ModuleId, type PatchDocument, type PortRef } from "../core/model/types";
+import { KNOBS_PER_PAGE, MAX_PAGES, MAX_TAPE_SECONDS, MAX_TRANSPOSE_OCTAVES, MAX_TRANSPOSE_SEMITONES, MAX_UNISON, MAX_VOICES, MIN_UNISON, MIN_VOICES, SAMPLE_SLOTS, sampleLetter, type Area, type ModuleId, type PatchDocument, type PortRef } from "../core/model/types";
 import { defOf } from "../core/modules/block";
 import { clampParam, formatParam, parseParam } from "../core/modules/params";
 import { getModuleDef } from "../core/modules/registry";
@@ -69,6 +69,8 @@ export const operation = z.discriminatedUnion("op", [
     priority: z.enum(["last", "low", "high"]).optional().describe("Mono: which held key sounds"),
     legato: z.boolean().optional(),
     channels: z.enum(["stereo", "mono"]).optional(),
+    transposeOctaves: z.number().int().min(-MAX_TRANSPOSE_OCTAVES).max(MAX_TRANSPOSE_OCTAVES).optional().describe("Added to every note before any module gets it"),
+    transposeSemitones: z.number().int().min(-MAX_TRANSPOSE_SEMITONES).max(MAX_TRANSPOSE_SEMITONES).optional(),
   }),
   z.object({
     op: z.literal("group"),
@@ -389,6 +391,7 @@ function apply(edit: Edit, op: Operation): string {
       if (op.voices !== undefined) next = ops.setVoices(next, op.voices);
       next = ops.setVoicing(next, { ...(op.mode ? { mode: op.mode } : {}), ...(op.priority ? { priority: op.priority } : {}), ...(op.legato !== undefined ? { legato: op.legato } : {}) });
       if (op.channels) next = ops.setStereo(next, op.channels === "stereo");
+      next = ops.setTranspose(next, { ...(op.transposeOctaves !== undefined ? { octaves: op.transposeOctaves } : {}), ...(op.transposeSemitones !== undefined ? { semitones: op.transposeSemitones } : {}) });
       edit.doc = next;
       return "changed the patch's settings";
     }

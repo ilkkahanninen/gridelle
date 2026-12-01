@@ -1064,6 +1064,29 @@ export const auxOctave: PatchDocument = voiced({
 }, ["ge1", "ge6"]);
 
 /**
+ * A plain saw voice in a patch transposed an octave up and five semitones down: every key
+ * sounds seven semitones above itself, and one that would go past note 127 does not sound.
+ */
+export const transposed: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Transposed",
+  voices: 3,
+  transpose: { octaves: 1, semitones: -5 },
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { attack: 2, decay: 200, sustain: 0.7, release: 100 } },
+    { id: "ge4", type: "audio-out", x: 4, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in" } },
+  ],
+  pages: [],
+}, ["ge4"]);
+
+/**
  * Hard sync, as it is usually heard: a Saw restarted by another at the note's pitch, its Tune
  * swept down by the envelope that opens the Amp, from 19 semitones up towards half that.
  */
@@ -1241,6 +1264,7 @@ export const fixtures = {
   "macro-knob": macroKnob,
   "hard-sync": hardSync,
   "aux-octave": auxOctave,
+  transposed,
   "eq-tone": eqTone,
   bypass,
   "plucked-string": pluckedString,

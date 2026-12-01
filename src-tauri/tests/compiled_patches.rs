@@ -370,6 +370,9 @@ fn golden_patches_play_in_pd() {
         if name == "aux-octave" {
             aux_switches_octaves(&mut pd, &events);
         }
+        if name == "transposed" {
+            transposition_moves_every_note(&mut pd);
+        }
 
         pd.close(main);
         pd.close(host);
@@ -403,6 +406,27 @@ fn host_output(pd: &mut Pd, events: &Receiver<PdEvent>) -> Vec<String> {
     }
     assert!(prints.is_empty(), "Pd console should be empty, got {prints:?}");
     lines
+}
+
+/// The transposed fixture: an octave up and five semitones down, so a key sounds seven
+/// semitones above itself (and, as an oscillator plays, an octave below that). A key that
+/// the transposition would take past note 127 is not played at all, nor is its note-off.
+fn transposition_moves_every_note(pd: &mut Pd) {
+    let hz = |note: f32| 440.0 * 2f32.powf((note - 12.0 - 69.0) / 12.0);
+    let heard = |pd: &mut Pd| -> Vec<f32> { render(pd, 0.3).chunks(2).map(|frame| frame[0]).collect() };
+    pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(100.0)]);
+    let up = heard(pd);
+    assert!(level_at(&up, hz(67.0)) > 0.05, "key 60 sounds note 67, {}", level_at(&up, hz(67.0)));
+    assert!(level_at(&up, hz(60.0)) < 0.01, "and not note 60, {}", level_at(&up, hz(60.0)));
+    pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(0.0)]);
+    let released = heard(pd);
+    assert!(peak(&released[released.len() / 2..]) < 1e-3, "and its note-off ends it");
+    pd.send_list("notes", &[Atom::Float(125.0), Atom::Float(100.0)]);
+    let past = heard(pd);
+    assert!(peak(&past) < 1e-3, "key 125 would be note 132: nothing sounds, peak {}", peak(&past));
+    pd.send_list("notes", &[Atom::Float(125.0), Atom::Float(0.0)]);
+    render(pd, 0.3);
+    println!("transposed: key 60 heard as note 67 at {:.3}, as itself at {:.4}; key 125 silent", level_at(&up, hz(67.0)), level_at(&up, hz(60.0)));
 }
 
 /// The aux-octave fixture: an Aux module's Latched is the Octave input of a Transpose before

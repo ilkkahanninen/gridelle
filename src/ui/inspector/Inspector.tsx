@@ -4,12 +4,15 @@ import { groupsOf, placement } from "../../core/model/area";
 import * as ops from "../../core/model/ops";
 import {
   MAX_MODULE_NAME,
+  MAX_TRANSPOSE_OCTAVES,
+  MAX_TRANSPOSE_SEMITONES,
   MAX_UNISON,
   MAX_VOICES,
   MIN_UNISON,
   MIN_VOICES,
   SAMPLE_PARAM,
   sampleLetter,
+  transposeOf,
   voicingOf,
   type ModuleInstance,
   type NotePriority,
@@ -282,6 +285,42 @@ function VoiceSettings() {
 }
 
 /**
+ * The patch's transposition: added to every note where it comes in, before any module gets
+ * it. Changing it reloads the patch, as a change of the voices' mode does.
+ */
+function TransposeSettings() {
+  const octaves = useEditor((s) => transposeOf(s.doc).octaves);
+  const semitones = useEditor((s) => transposeOf(s.doc).semitones);
+  const apply = useEditor((s) => s.apply);
+  const whole = (text: string) => Math.round(Number(text));
+  return (
+    <section title="Every note the keys play is moved by this before anything in the patch gets it">
+      <h3>Transpose</h3>
+      <label className="inspector-field">
+        <span>Octaves</span>
+        <input
+          type="number"
+          min={-MAX_TRANSPOSE_OCTAVES}
+          max={MAX_TRANSPOSE_OCTAVES}
+          value={octaves}
+          onChange={(e) => apply((doc) => ops.setTranspose(doc, { octaves: whole(e.target.value) }))}
+        />
+      </label>
+      <label className="inspector-field">
+        <span>Semitones</span>
+        <input
+          type="number"
+          min={-MAX_TRANSPOSE_SEMITONES}
+          max={MAX_TRANSPOSE_SEMITONES}
+          value={semitones}
+          onChange={(e) => apply((doc) => ops.setTranspose(doc, { semitones: whole(e.target.value) }))}
+        />
+      </label>
+    </section>
+  );
+}
+
+/**
  * Mono or stereo, for the whole patch. In stereo what a stereo output reaches runs twice,
  * left and right; in mono a stereo output gives its left.
  */
@@ -353,6 +392,7 @@ function PatchInspector() {
         />
       </header>
       <VoiceSettings />
+      <TransposeSettings />
       <ChannelSettings />
 
       {diagnostics.length > 0 && (

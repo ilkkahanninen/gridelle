@@ -2620,9 +2620,10 @@ fn note_helpers(pd: &mut Pd, dir: &Path) {
         pd.process(&mut out);
         (out[out.len() - 2], out[out.len() - 1])
     };
-    // The keyboard: pitch on the left, gate on the right; then velocity on the left.
-    let boxes = ["ge-keyboard", "dac~ 1 2"];
-    with_patch(pd, dir, &boxes, &[[0, 0, 1, 0], [0, 1, 1, 1]], |pd| {
+    // The keyboard, given the host's notes as main.pd gives them: pitch on the left, gate on
+    // the right; then velocity on the left.
+    let boxes = ["r notes", "ge-keyboard", "dac~ 1 2"];
+    with_patch(pd, dir, &boxes, &[[0, 0, 1, 0], [1, 0, 2, 0], [1, 1, 2, 1]], |pd| {
         let note = |pd: &mut Pd, pitch: f32, velocity: f32| pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(velocity)]);
         assert_eq!(last(pd, 0.01), (60.0, 0.0), "keyboard: pitch 60 and no gate before any key");
         for pitch in [48.0, 55.0, 64.0] {
@@ -2643,11 +2644,39 @@ fn note_helpers(pd: &mut Pd, dir: &Path) {
         note(pd, 50.0, 0.0);
         last(pd, 0.01);
     });
-    with_patch(pd, dir, &["ge-keyboard", "dac~ 1"], &[[0, 2, 1, 0]], |pd| {
+    with_patch(pd, dir, &["r notes", "ge-keyboard", "dac~ 1"], &[[0, 0, 1, 0], [1, 2, 2, 0]], |pd| {
         pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(127.0)]);
         assert_eq!(last(pd, 0.01).0, 1.0, "keyboard: velocity 127 is 1");
         pd.send_list("notes", &[Atom::Float(60.0), Atom::Float(0.0)]);
         assert_eq!(last(pd, 0.01).0, 1.0, "keyboard: a note-off leaves the velocity");
+    });
+    // The patch's transposition in front of the keyboard: seven up, and a note it would take
+    // out of 0 to 127 dropped, on and off.
+    let boxes = ["r notes", "ge-transpose 7", "ge-keyboard", "dac~ 1 2"];
+    with_patch(pd, dir, &boxes, &[[0, 0, 1, 0], [1, 0, 2, 0], [2, 0, 3, 0], [2, 1, 3, 1]], |pd| {
+        let note = |pd: &mut Pd, pitch: f32, velocity: f32| pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(velocity)]);
+        note(pd, 60.0, 100.0);
+        assert_eq!(last(pd, 0.01), (67.0, 1.0), "transpose: key 60 is note 67");
+        note(pd, 121.0, 100.0);
+        assert_eq!(last(pd, 0.01), (67.0, 1.0), "transpose: key 121 would be 128, and is dropped");
+        note(pd, 121.0, 0.0);
+        note(pd, 60.0, 0.0);
+        assert_eq!(last(pd, 0.01), (67.0, 0.0), "transpose: its note-off ends note 67, the dropped one's goes nowhere");
+        note(pd, 120.0, 100.0);
+        assert_eq!(last(pd, 0.01), (127.0, 1.0), "transpose: key 120 is note 127, the top");
+        note(pd, 120.0, 0.0);
+        last(pd, 0.01);
+    });
+    let boxes = ["r notes", "ge-transpose -12", "ge-keyboard", "dac~ 1 2"];
+    with_patch(pd, dir, &boxes, &[[0, 0, 1, 0], [1, 0, 2, 0], [2, 0, 3, 0], [2, 1, 3, 1]], |pd| {
+        let note = |pd: &mut Pd, pitch: f32, velocity: f32| pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(velocity)]);
+        note(pd, 11.0, 100.0);
+        assert_eq!(last(pd, 0.01), (60.0, 0.0), "transpose: key 11 would be -1, and is dropped");
+        note(pd, 12.0, 100.0);
+        assert_eq!(last(pd, 0.01), (0.0, 1.0), "transpose: key 12 is note 0, the bottom");
+        note(pd, 12.0, 0.0);
+        note(pd, 11.0, 0.0);
+        last(pd, 0.01);
     });
     // A voice: the note arrives in the middle of a block (from a [delay]) and the pitch
     // changes at that sample, with the gate.
@@ -2670,7 +2699,7 @@ fn note_helpers(pd: &mut Pd, dir: &Path) {
     assert_eq!(pitch[changed - 1], 60.0, "voice: and is 60 until then");
     assert!(gate[..changed].iter().all(|g| *g == 0.0), "voice: the gate is off until the note");
     pd.close(patch);
-    println!("ge-keyboard: last key, gate while any is held, each key counted once; ge-voice: pitch at the note's own sample ({changed})");
+    println!("ge-keyboard: last key, gate while any is held, each key counted once; ge-transpose: moves every note, drops what leaves 0 to 127; ge-voice: pitch at the note's own sample ({changed})");
 }
 
 // --- compressor and limiter ----------------------------------------------------------------
