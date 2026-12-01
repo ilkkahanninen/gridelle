@@ -57,12 +57,28 @@ patch named `Gridelle_Test`):
 cd src-tauri && ORGANELLE_ADDRESS=<address> cargo test --test organelle_send -- --ignored --nocapture
 ```
 
+## MCP server
+
+An AI assistant can build and change presets through Gridelle's MCP server, which runs
+without the editor: it edits the `.gridelle` files in the same `Gridelle` folder, checks a
+patch for problems and estimates its CPU on the Organelle. It makes no sound.
+
+```sh
+npm run build:mcp      # writes dist-mcp/gridelle-mcp.js, one file for Node
+claude mcp add gridelle -- node "$PWD/dist-mcp/gridelle-mcp.js"   # for Claude Code; other clients start the same command
+```
+
+The editor does not notice a preset changing while it has it open: open it again from the
+Presets pane. `GRIDELLE_PRESETS` and `GRIDELLE_EXPORTS` point the server at other folders
+than `Documents/Gridelle` and its `Exports`.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `src/core` | Document model, module registry, compiler, Pd file builder. Pure TypeScript. |
 | `src/ui` | React UI. |
+| `src/mcp` | The MCP server: the core's edits and compiler as tools, on preset files. Node, no editor. |
 | `src/bridge` | The preview engine interface the UI talks to. |
 | `src-tauri` | Rust backend: libpd wrapper, audio output, sending to the Organelle, Tauri commands. |
 | `pd-lib/modules` | Pd abstractions: one per module, plus helpers they share. Pd 0.49 only: its core objects, and `bob~` and the `rev` reverbs from its `extra` folder. |
