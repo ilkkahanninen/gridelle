@@ -1,0 +1,14 @@
+#N canvas 0 0 460 300 12;
+#X obj 30 20 inlet~;
+#X obj 100 20 inlet~;
+#X obj 30 80 /~;
+#X obj 30 120 wrap~;
+#X obj 30 160 *~;
+#X obj 30 220 outlet~;
+#X text 30 250 Inlets: a - b. Out: a wrapped into 0 to b: b times the fraction of a / b. It has the sign of b and is 0 where b is 0.;
+#X connect 0 0 2 0;
+#X connect 1 0 2 1;
+#X connect 2 0 3 0;
+#X connect 3 0 4 0;
+#X connect 1 0 4 1;
+#X connect 4 0 5 0;

@@ -72,17 +72,17 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-filter-soft-lp" | "ge-filter-soft-hp" => &[Main, Setting, Mod],
         "ge-fx-cavern" | "ge-follower" => &[Main, Setting, Setting],
         "ge-sample-hold" | "ge-pitch-quantize" => &[Main, Mod],
-        "ge-math-add" | "ge-math-multiply" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
-        "ge-math-abs" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
+        "ge-math-add" | "ge-math-subtract" | "ge-math-multiply" | "ge-math-divide" | "ge-math-modulo" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
+        "ge-math-abs" | "ge-math-round" | "ge-math-sin" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
         "ge-math-constant" => &[],
         "ge-eq" => &[Main, Setting, Setting, Setting, Setting, Setting, Setting, Setting],
         "ge-crossover" => &[Main, Setting],
         "ge-crossover-3" => &[Main, Setting, Setting],
         "ge-aux" => &[],
         "ge-control-knob" => &[Setting],
-        "ge-math-scale" | "ge-math-smooth" => &[Main, Setting, Setting],
+        "ge-math-scale" | "ge-math-smooth" | "ge-math-clamp" => &[Main, Setting, Setting],
         "ge-math-crossfade" => &[Main, Mod, Setting],
-        "ge-logic-compare" | "ge-logic-divider" => &[Main, Setting],
+        "ge-logic-compare" | "ge-logic-divider" | "ge-math-power" => &[Main, Setting],
         "ge-pitch-transpose" => &[Main, Setting, Setting, Mod],
         "ge-pitch-glide" => &[Main, Setting],
         "ge-shaper-soft" | "ge-shaper-fold" | "ge-shaper-cheby" => &[Main, Setting, Mod, Setting],
@@ -2383,8 +2383,14 @@ fn result(pd: &mut Pd, a: f32, b: f32) -> f32 {
 }
 
 fn math_modules(pd: &mut Pd, dir: &Path) {
-    let operators: [(&str, fn(f32, f32) -> f32); 4] =
-        [("ge-math-add", |a, b| a + b), ("ge-math-multiply", |a, b| a * b), ("ge-math-min", f32::min), ("ge-math-max", f32::max)];
+    let operators: [(&str, fn(f32, f32) -> f32); 6] = [
+        ("ge-math-add", |a, b| a + b),
+        ("ge-math-subtract", |a, b| a - b),
+        ("ge-math-multiply", |a, b| a * b),
+        ("ge-math-divide", |a, b| a / b),
+        ("ge-math-min", f32::min),
+        ("ge-math-max", f32::max),
+    ];
     for (name, expected) in operators {
         with_values(pd, dir, name, |pd| {
             for (a, b) in [(0.3, 0.4), (-0.5, 0.25), (0.0, -1.0), (2.0, 3.0)] {
@@ -2392,6 +2398,92 @@ fn math_modules(pd: &mut Pd, dir: &Path) {
             }
         });
     }
+    with_values(pd, dir, "ge-math-divide", |pd| {
+        for a in [1.0, -3.0, 0.0] {
+            assert_eq!(result(pd, a, 0.0), 0.0, "divide of {a} by 0 is 0, as Pd's own");
+        }
+    });
+    // From 0 towards B: B times the fraction of A / B, so with B's sign.
+    with_values(pd, dir, "ge-math-modulo", |pd| {
+        let cases = [(7.0, 3.0, 1.0), (-1.0, 3.0, 2.0), (5.0, -3.0, -1.0), (0.3, 0.4, 0.3), (-0.5, 0.25, 0.0), (2.75, 0.5, 0.25), (6.0, 3.0, 0.0), (1.0, 0.0, 0.0)];
+        for (a, b, expected) in cases {
+            close(result(pd, a, b), expected, 0.0001, &format!("{a} modulo {b}"));
+        }
+    });
+    with_values(pd, dir, "ge-math-round", |pd| {
+        let cases = [(0.3, 0.0), (0.5, 1.0), (0.7, 1.0), (-0.5, 0.0), (-0.6, -1.0), (2.5, 3.0), (-2.5, -2.0), (7.49, 7.0), (-3.2, -3.0), (100.7, 101.0)];
+        for (a, expected) in cases {
+            close(result(pd, a, 0.0), expected, 0.000001, &format!("round of {a}"));
+        }
+    });
+    // Low and High are each their knob times their input, which rests at 1.
+    with_values(pd, dir, "ge-math-clamp", |pd| {
+        for (low, high, a, expected) in [(0.0, 1.0, 0.5, 0.5), (0.0, 1.0, -0.3, 0.0), (0.0, 1.0, 1.7, 1.0), (-0.5, 0.25, -1.0, -0.5), (-0.5, 0.25, 0.1, 0.1), (-0.5, 0.25, 0.9, 0.25)] {
+            set(pd, &[("low", low), ("high", high)]);
+            close(result(pd, a, 0.0), expected, 0.0001, &format!("clamp of {a} between {low} and {high}"));
+        }
+        set(pd, &[("low", 0.8), ("high", 0.2)]);
+        for a in [-1.0, 0.5, 1.0] {
+            close(result(pd, a, 0.0), 0.2, 0.0001, &format!("clamp of {a} where Low is above High gives High"));
+        }
+        set(pd, &[("low", 1.0), ("high", 1.0)]);
+        pd.send_float("t-in1", -0.2);
+        pd.send_float("t-in2", 0.3);
+        close(result(pd, -1.0, 0.0), -0.2, 0.0001, "clamp's Low input times its knob");
+        close(result(pd, 1.0, 0.0), 0.3, 0.0001, "clamp's High input times its knob");
+    });
+    // |In| to the power of Exponent (the knob times its input), with In's sign.
+    with_values(pd, dir, "ge-math-power", |pd| {
+        let check = |pd: &mut Pd, exponent: f32, a: f32, expected: f32| {
+            close(result(pd, a, 0.0), expected, 0.0001 * expected.abs().max(1.0), &format!("{a} to the power of {exponent}"));
+        };
+        let cases = [
+            (1.0, 0.3, 0.3),
+            (1.0, -0.3, -0.3),
+            (2.0, 0.5, 0.25),
+            (2.0, -0.5, -0.25),
+            (2.0, 3.0, 9.0),
+            (0.5, 0.25, 0.5),
+            (0.5, -0.25, -0.5),
+            (10.0, 0.5, 0.0009765625),
+            (0.1, 0.001, 0.501187),
+        ];
+        for (exponent, a, expected) in cases {
+            set(pd, &[("exponent", exponent)]);
+            check(pd, exponent, a, expected);
+        }
+        for exponent in [0.1, 1.0, 10.0] {
+            set(pd, &[("exponent", exponent)]);
+            assert_eq!(result(pd, 0.0, 0.0), 0.0, "0 to the power of {exponent} is 0");
+        }
+        // The input moves the exponent anywhere: 2 x 1.5, -1, 0.
+        set(pd, &[("exponent", 2.0)]);
+        pd.send_float("t-in1", 1.5);
+        check(pd, 3.0, 2.0, 8.0);
+        check(pd, 3.0, -2.0, -8.0);
+        set(pd, &[("exponent", 1.0)]);
+        pd.send_float("t-in1", -1.0);
+        check(pd, -1.0, 0.5, 2.0);
+        check(pd, -1.0, -4.0, -0.25);
+        assert_eq!(result(pd, 0.0, 0.0), 0.0, "0 to a negative power is 0, not infinite");
+        let huge = result(pd, 1e-37, 0.0);
+        close(huge / 80f32.exp(), 1.0, 0.001, "a tiny In to a negative power stops at e^80");
+        pd.send_float("t-in1", 0.0);
+        check(pd, 0.0, 0.7, 1.0);
+        check(pd, 0.0, -0.7, -1.0);
+        assert_eq!(result(pd, 0.0, 0.0), 0.0, "0 to the power of 0 is 0: the sign of 0");
+    });
+    // One whole cycle from 0 to 1, starting at 0 going up; outside 0 to 1 it wraps.
+    with_values(pd, dir, "ge-math-sin", |pd| {
+        let mut worst = 0f32;
+        for i in -16..=80 {
+            let phase = i as f32 / 64.0;
+            let error = (result(pd, phase, 0.0) - (std::f32::consts::TAU * phase).sin()).abs();
+            worst = worst.max(error);
+        }
+        assert!(worst < 0.0001, "sin is the sine of its phase in cycles: off by {worst}");
+        println!("ge-math-sin: within {worst:.1e} of the sine at 97 phases from -0.25 to 1.25");
+    });
     with_values(pd, dir, "ge-math-abs", |pd| {
         for a in [0.3, -0.3, 0.0, -2.5] {
             close(result(pd, a, 0.0), a.abs(), 0.0001, &format!("abs of {a}"));
@@ -2446,7 +2538,7 @@ fn math_modules(pd: &mut Pd, dir: &Path) {
             close(level_at(&down, fall), 0.05, 0.02, &format!("smooth after its Fall of {fall} ms"));
         }
     });
-    println!("math: add, multiply, min, max, abs, constant, scale, crossfade and smooth give what they should");
+    println!("math: add, subtract, multiply, divide, modulo, round, clamp, power, sin, min, max, abs, constant, scale, crossfade and smooth give what they should");
 }
 
 fn logic_modules(pd: &mut Pd, dir: &Path) {

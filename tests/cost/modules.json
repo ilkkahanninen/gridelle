@@ -694,8 +694,35 @@
     "args": ""
   },
   {
+    "type": "math-subtract",
+    "pd": "ge-math-subtract",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
     "type": "math-multiply",
     "pd": "ge-math-multiply",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "math-divide",
+    "pd": "ge-math-divide",
+    "inlets": [
+      "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "math-modulo",
+    "pd": "ge-math-modulo",
     "inlets": [
       "main",
       "main"
@@ -747,6 +774,14 @@
     "args": ""
   },
   {
+    "type": "math-round",
+    "pd": "ge-math-round",
+    "inlets": [
+      "main"
+    ],
+    "args": ""
+  },
+  {
     "type": "math-min",
     "pd": "ge-math-min",
     "inlets": [
@@ -760,6 +795,33 @@
     "pd": "ge-math-max",
     "inlets": [
       "main",
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "math-clamp",
+    "pd": "ge-math-clamp",
+    "inlets": [
+      "main",
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "math-power",
+    "pd": "ge-math-power",
+    "inlets": [
+      "main",
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "math-sin",
+    "pd": "ge-math-sin",
+    "inlets": [
       "main"
     ],
     "args": ""

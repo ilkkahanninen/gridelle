@@ -209,8 +209,11 @@ A bare `;` in a Pd comment ends the box, and Pd then tries to deliver the rest a
 - A voice's pitch is 60 until its first note, not 0 (`ge-voice`): an oscillator with nothing after it then sounds C3 (an octave down, as oscillators play), not a 4 Hz tick, and a Glide starts its first note from there.
 - `ge-voice` and `ge-keyboard` make pitch and velocity with `vline~` jumps, not `sig~`: they change at the logical time of the note, to the sample, which is what an arpeggiator's notes have. `module_dsp.rs` checks both.
 
-**Math and logic modules** (in the Utilities group) work on any signal. Those without knobs (Add, Multiply, Min, Max, Abs, And, Or, Not, Toggle) are one-cell tiles in the plain layout; those with knobs use rows.
+**Math and logic modules** (in the Utilities group) work on any signal. Those without knobs (Add, Subtract, Multiply, Divide, Modulo, Min, Max, Abs, Round, Sin, And, Or, Not, Toggle) are one-cell tiles in the plain layout; those with knobs use rows.
 
+- Divide is Pd's `/~`, which gives 0 where B is 0 (in 0.49 too). Modulo is B times the `wrap~` of A / B: from 0 towards B, with B's sign, and 0 where B is 0. Round is `x + 0.5` less its `wrap~`, so a half goes up. Sin is `cos~` a quarter cycle back: Phase is in cycles and wraps.
+- Clamp is `max~` Low then `min~` High, so where Low is above High it gives High; at its defaults (0 and 1) it keeps a signal within what a setting's input takes.
+- Power is `exp~` of Exponent times the `log~` of |In|, times In's sign (In / |In|, 0 at 0), so a modulation is curved alike on both sides of 0. It does not use `pow~`, whose handling of a negative base has changed since 0.49. `log~` gives -1000 at 0, and a `clip~ -80 80` before `exp~` keeps the result finite and out of the denormals: 0 stays 0 at every exponent, negative ones too, and a tiny In to a negative power stops at e^80.
 - Logic treats a signal as on above 0.5 and gives exactly 0 or 1. With no comparison objects on the Pd 0.49 list, a gate is a steep ramp through the threshold, clipped: `(x - 0.5) * 1000000`, `clip~ 0 1`.
 - Toggle and Divider count rising edges as a signal: the gate through `rzero~ 1` and `max~ 0` is 1 at the sample it rises, and `rpole~ 1` adds those up. Toggle is whether the count is odd; Divider passes the gate while `(count - 1) / N` is a whole number.
 - Smooth runs two one-pole low-passes, one at Rise and one at Fall, and takes the higher of them when Rise is the shorter time and the lower when Fall is. That is exact for a step, which is what it is for.

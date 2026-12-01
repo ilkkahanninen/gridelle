@@ -42,6 +42,7 @@ export const BROWSER_ORDER: readonly string[] = [
   // Level & Mix
   "amp", "attenuator", "mixer", "pan", "stereo-split", "stereo-join", "ms-join", "compressor", "limiter",
   // Utilities
-  "math-add", "math-multiply", "math-constant", "math-scale", "math-crossfade", "math-abs", "math-min", "math-max",
+  "math-add", "math-subtract", "math-multiply", "math-divide", "math-modulo", "math-constant", "math-scale", "math-crossfade",
+  "math-abs", "math-round", "math-min", "math-max", "math-clamp", "math-power", "math-sin",
   "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "block", "scope", "comment",
 ];

@@ -88,14 +88,21 @@ export const MODULE_DOCS: Record<string, string> = {
 
   // Math
   "math-add": "Adds two signals.",
+  "math-subtract": "Takes B away from A.",
   "math-multiply": "Multiplies two signals.",
+  "math-divide": "Divides A by B, giving 0 where B is 0.",
+  "math-modulo": "The remainder of A divided by B, from 0 towards B.",
   "math-constant": "A fixed value as a signal.",
   "math-scale": "In times Amount, plus Offset.",
   "math-crossfade": "Blends from A to B as Mix moves.",
   "math-smooth": "Follows its input slowly, rising and falling at times of their own.",
   "math-abs": "Makes a signal positive.",
+  "math-round": "Rounds In to the nearest whole number.",
   "math-min": "The lower of A and B.",
   "math-max": "The higher of A and B.",
+  "math-clamp": "Holds In between Low and High.",
+  "math-power": "Raises In to the power of Exponent, keeping its sign.",
+  "math-sin": "The sine of Phase, one whole cycle as it goes from 0 to 1.",
 
   // Logic
   "logic-compare": "On while A is above Threshold.",

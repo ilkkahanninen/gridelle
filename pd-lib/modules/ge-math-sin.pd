@@ -1,0 +1,9 @@
+#N canvas 0 0 460 260 12;
+#X obj 30 20 inlet~;
+#X obj 30 70 -~ 0.25;
+#X obj 30 110 cos~;
+#X obj 30 170 outlet~;
+#X text 30 210 Inlet: phase. Out: the sine of a cycle from 0 to 1: cos~ a quarter of a cycle back. A phase past 0 to 1 wraps.;
+#X connect 0 0 1 0;
+#X connect 1 0 2 0;
+#X connect 2 0 3 0;
