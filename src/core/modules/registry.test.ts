@@ -150,6 +150,20 @@ describe("module registry", () => {
     for (const def of moduleDefs) if (def.growsWithInputs) expect(def.layout, def.type).toBe("rows");
   });
 
+  it("gives every filter with a cutoff the key to follow, and Tracking to say how far", () => {
+    // The nine filters, and not the crossovers, whose splits are tone and not per note.
+    const filters = moduleDefs.filter((def) => def.params.some((p) => p.id === "tracking"));
+    expect(filters.map((def) => def.type).sort()).toEqual(
+      ["filter-allpass", "filter-bp", "filter-hp", "filter-ladder", "filter-lp", "filter-notch", "filter-resonator", "filter-soft-hp", "filter-soft-lp"],
+    );
+    for (const def of filters) {
+      expect(def.voiceInlets, def.type).toEqual(["pitch"]);
+      // Off unless turned up, so a patch from before it sounds as it did.
+      expect(def.params.find((p) => p.id === "tracking"), def.type).toMatchObject({ min: 0, max: 100, default: 0 });
+      expect(def.inputs[def.inputs.length - 1].param, def.type).toBe("tracking");
+    }
+  });
+
   it("has a voice abstraction with a note inlet and pitch, gate and velocity outlets", () => {
     const voice = abstractionInterface(abstractionLibrary[VOICE_ABSTRACTION]);
     expect(voice).toMatchObject({ controlInlets: 1, signalInlets: 0, signalOutlets: 3, params: [] });

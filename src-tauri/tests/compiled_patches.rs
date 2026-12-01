@@ -373,6 +373,9 @@ fn golden_patches_play_in_pd() {
         if name == "transposed" {
             transposition_moves_every_note(&mut pd);
         }
+        if name == "key-tracking" {
+            the_filter_follows_the_key(&mut pd);
+        }
 
         pd.close(main);
         pd.close(host);
@@ -406,6 +409,22 @@ fn host_output(pd: &mut Pd, events: &Receiver<PdEvent>) -> Vec<String> {
     }
     assert!(prints.is_empty(), "Pd console should be empty, got {prints:?}");
     lines
+}
+
+/// The key-tracking fixture: noise through a low-pass at 200 Hz that follows the key at 100 %,
+/// from the voice's pitch. Four octaves up the cutoff is sixteen times higher, so about four
+/// times as much of the noise gets through.
+fn the_filter_follows_the_key(pd: &mut Pd) {
+    let heard = |pd: &mut Pd, key: f32| -> f32 {
+        pd.send_list("notes", &[Atom::Float(key), Atom::Float(100.0)]);
+        let held: Vec<f32> = render(pd, 0.5).chunks(2).map(|frame| frame[0]).collect();
+        pd.send_list("notes", &[Atom::Float(key), Atom::Float(0.0)]);
+        render(pd, 0.5);
+        rms(&held[held.len() / 2..])
+    };
+    let (low, high) = (heard(pd, 36.0), heard(pd, 84.0));
+    assert!(high > 2.5 * low, "key 84 opens the filter four octaves further than key 36: rms {high} against {low}");
+    println!("key-tracking: noise at key 36 rms {low:.4}, at key 84 {high:.4} ({:.1} times)", high / low);
 }
 
 /// The transposed fixture: an octave up and five semitones down, so a key sounds seven

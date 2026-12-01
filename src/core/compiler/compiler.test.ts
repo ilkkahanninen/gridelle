@@ -116,6 +116,30 @@ describe("compile", () => {
     expect(files["voice.pd"]).toContain(`#X connect ${voice.indexOf(inlets[1])} 0 ${amp} 1;`);
   });
 
+  it("gives a filter the key to track: the voice's pitch in the voices, the keyboard's outside", () => {
+    const files = compile(basicSynth, abstractionLibrary).files;
+    const voice = objectBoxes(files["voice.pd"]);
+    const filter = voice.findIndex((b) => b.name === "ge-filter-lp");
+    const saw = voice.findIndex((b) => b.name === "ge-osc-saw");
+    const source = voice.findIndex((b) => b.name === "ge-voice");
+    // The pitch (ge-voice's outlet 0) at the filter's first inlet; the saw's sound at In, now inlet 1.
+    expect(files["voice.pd"]).toContain(`#X connect ${source} 0 ${filter} 0;`);
+    expect(files["voice.pd"]).toContain(`#X connect ${saw} 0 ${filter} 1;`);
+    expect(files["main.pd"]).toContain("ge2-tracking 0");
+    // A filter outside the voices follows the keyboard.
+    const outside = doc({
+      modules: [
+        { id: "ge1", type: "filter-lp", x: 100, y: 0, params: {} },
+        { id: "ge2", type: "audio-out", x: 103, y: 0, params: {} },
+      ],
+      cables: [{ from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } }],
+    });
+    const main = compile(outside, abstractionLibrary).files["main.pd"];
+    const keyboard = objectBoxes(main).findIndex((b) => b.name === "ge-keyboard");
+    expect(keyboard).toBeGreaterThan(-1);
+    expect(main).toContain(`#X connect ${keyboard} 0 ${objectBoxes(main).findIndex((b) => b.name === "ge-filter-lp")} 0;`);
+  });
+
   it("feeds a pre-cord outside the voice area from the keyboard", () => {
     const files = compile(fixtures["shared-lfo"], abstractionLibrary).files;
     const main = objectBoxes(files["main.pd"]);
@@ -227,7 +251,9 @@ describe("compile", () => {
       expect(boxes(copy).filter((b) => b === "inlet~")).toHaveLength(1);
       expect(boxes(copy).filter((b) => b === "outlet~")).toHaveLength(1);
       expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 0 ${at(voice, "clone")} 0;`);
-      expect(voice).toContain(`#X connect ${at(voice, "clone")} 0 ${at(voice, "ge-filter-lp")} 0;`);
+      // The saws into the filter's In, after the voice's pitch that its Tracking follows.
+      expect(voice).toContain(`#X connect ${at(voice, "clone")} 0 ${at(voice, "ge-filter-lp")} 1;`);
+      expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 0 ${at(voice, "ge-filter-lp")} 0;`);
       // The group's Index, each copy's place, into the saw's Fine tune.
       expect(copy).toContain(`#X connect ${at(copy, "ge-unison-place")} 0 ${at(copy, "ge-osc-saw")} 2;`);
       expect(Object.keys(files)).toContain("ge-unison-place.pd");
@@ -274,7 +300,7 @@ describe("compile", () => {
       expect(errors(shelved)).toEqual([]);
       const { files } = compile(shelved, abstractionLibrary);
       const [voice, copy] = [files["voice.pd"], files["ge-unison-ge9.pd"]];
-      expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 1 ${at(voice, "ge-filter-lp")} 2;`);
+      expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 1 ${at(voice, "ge-filter-lp")} 3;`);
       // Velocity goes into the group at its edge (cables first), and the pitch the saw's pre-cord takes after it.
       expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 2 ${at(voice, "clone")} 0;`);
       expect(voice).toContain(`#X connect ${at(voice, "ge-voice")} 0 ${at(voice, "clone")} 1;`);
@@ -708,8 +734,9 @@ describe("compile", () => {
       { receiver: "ge1-cutoff", value: 18000 },
       { receiver: "ge1-mod", value: 36 },
       { receiver: "ge1-res", value: 0.2 },
+      { receiver: "ge1-tracking", value: 0 },
     ]);
-    expect(result.files["main.pd"]).toContain("\\; ge1-cutoff 18000 \\; ge1-mod 36 \\; ge1-res 0.2;");
+    expect(result.files["main.pd"]).toContain("\\; ge1-cutoff 18000 \\; ge1-mod 36 \\; ge1-res 0.2 \\; ge1-tracking 0;");
   });
 
   it("is deterministic", () => {

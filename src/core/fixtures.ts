@@ -1064,6 +1064,30 @@ export const auxOctave: PatchDocument = voiced({
 }, ["ge1", "ge6"]);
 
 /**
+ * Noise through a low-pass at 200 Hz that follows the key at 100 %: four octaves up its
+ * cutoff is sixteen times higher, and so is the noise's power that gets through.
+ */
+export const keyTracking: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Key Tracking",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "noise", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "filter-lp", x: 2, y: 0, params: { cutoff: 200, res: 0, tracking: 100 } },
+    { id: "ge3", type: "amp", x: 4, y: 0, params: {} },
+    { id: "ge4", type: "env-adsr", x: 0, y: 3, params: { attack: 2, decay: 100, sustain: 1, release: 50 } },
+    { id: "ge5", type: "audio-out", x: 6, y: 0, params: {} },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge3", port: "in" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge3", port: "cv" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge5", port: "in" } },
+  ],
+  pages: [],
+}, ["ge5"]);
+
+/**
  * A plain saw voice in a patch transposed an octave up and five semitones down: every key
  * sounds seven semitones above itself, and one that would go past note 127 does not sound.
  */
@@ -1265,6 +1289,7 @@ export const fixtures = {
   "hard-sync": hardSync,
   "aux-octave": auxOctave,
   transposed,
+  "key-tracking": keyTracking,
   "eq-tone": eqTone,
   bypass,
   "plucked-string": pluckedString,

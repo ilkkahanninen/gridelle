@@ -111,7 +111,12 @@ const oscillator = (type: string, name: string, own: { inputs: PortDef[]; params
   };
 };
 
-/** The filters differ only in what they let through; they share inputs and settings. */
+/**
+ * The filters differ only in what they let through; they share inputs and settings. Each
+ * follows the played key by Tracking: the voice's pitch (the keyboard's outside the voices)
+ * comes in at a first inlet of its own, and Tracking x (pitch - 60) semitones is added to
+ * the cutoff, so at 100 % an octave up doubles it and middle C leaves it as set.
+ */
 const filter = (
   type: string,
   name: string,
@@ -119,7 +124,13 @@ const filter = (
 ): ModuleDef => {
   const resonance: ParamDef = { id: "res", label: "Resonance", short: "Res", min: 0, max: 1, default: 0.2, curve: "lin" };
   // The Cutoff input multiplies the frequency; Mod adds to it in semitones, by its own knob.
-  const inputs = [audioInput, settingInput("cutoff", "Cutoff"), modInput("mod", "cutoff"), ...(res ? [settingInput("res", "Resonance")] : [])];
+  const inputs = [
+    audioInput,
+    settingInput("cutoff", "Cutoff"),
+    modInput("mod", "cutoff"),
+    ...(res ? [settingInput("res", "Resonance")] : []),
+    settingInput("tracking", "Tracking"),
+  ];
   return {
     type,
     name,
@@ -127,6 +138,7 @@ const filter = (
     width: 2,
     height: rowsHeight(inputs),
     layout: "rows",
+    voiceInlets: ["pitch"],
     inputs,
     outputs,
     params: [
@@ -134,6 +146,8 @@ const filter = (
       // Semitones of cutoff sweep per unit of the mod input.
       { id: "mod", label: "Modulation", short: "Mod", min: -96, max: 96, default: 36, curve: "lin", unit: "st" },
       ...(res ? [resonance] : []),
+      // How far the cutoff follows the key: 0 not at all, 100 % a semitone for a semitone.
+      { id: "tracking", label: "Tracking", short: "Track", min: 0, max: 100, default: 0, curve: "lin", unit: "%" },
     ],
     pd: `ge-${type}`,
   };

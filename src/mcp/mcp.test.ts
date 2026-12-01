@@ -55,7 +55,7 @@ describe("the catalogue", () => {
 
   it("describes a module's ports and settings by the ids the edits take", async () => {
     const [filter] = JSON.parse(await ok("describe_modules", { types: ["filter-lp"] }));
-    expect(filter.inputs.map((p: { id: string }) => p.id)).toEqual(["in", "cutoff", "mod", "res"]);
+    expect(filter.inputs.map((p: { id: string }) => p.id)).toEqual(["in", "cutoff", "mod", "res", "tracking"]);
     expect(filter.inputs[1]).toMatchObject({ multipliesSetting: "cutoff", restsAt: 1 });
     expect(filter.inputs[2]).toMatchObject({ addsTo: "cutoff", amountSetting: "mod" });
     expect(filter.settings.find((s: { id: string }) => s.id === "cutoff")).toMatchObject({ unit: "Hz" });

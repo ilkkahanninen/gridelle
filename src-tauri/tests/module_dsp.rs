@@ -58,6 +58,9 @@ enum Inlet {
     /// The input of a setting. It gets a `[sig~ 1]` of its own, as the compiler gives one
     /// that has no cable, which the message `t-in<inlet number>` sets.
     Setting,
+    /// The voice's pitch, at a first inlet of its own (`ModuleDef.voiceInlets`): a
+    /// `[sig~ 60]`, middle C, which the message `t-pitch` sets.
+    Pitch,
 }
 
 /// The inlets of a module's abstraction, left to right.
@@ -66,10 +69,11 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
     match name {
         "ge-osc-sine" | "ge-osc-tri" | "ge-osc-saw" => &[Main, Setting, Setting, Mod],
         "ge-osc-pulse" => &[Main, Setting, Setting, Setting, Pwm, Mod],
-        "ge-filter-lp" | "ge-filter-hp" | "ge-filter-bp" | "ge-filter-notch" | "ge-filter-allpass" => &[Main, Setting, Mod, Setting],
+        // The key to track first, Tracking's input last.
+        "ge-filter-lp" | "ge-filter-hp" | "ge-filter-bp" | "ge-filter-notch" | "ge-filter-allpass" => &[Pitch, Main, Setting, Mod, Setting, Setting],
         "ge-fx-delay" | "ge-fx-chorus" | "ge-fx-phaser" | "ge-fx-reverb" | "ge-fx-room" | "ge-fx-hall" => &[Main, Setting, Setting, Setting, Setting],
-        "ge-filter-ladder" | "ge-filter-resonator" => &[Main, Setting, Mod, Setting],
-        "ge-filter-soft-lp" | "ge-filter-soft-hp" => &[Main, Setting, Mod],
+        "ge-filter-ladder" | "ge-filter-resonator" => &[Pitch, Main, Setting, Mod, Setting, Setting],
+        "ge-filter-soft-lp" | "ge-filter-soft-hp" => &[Pitch, Main, Setting, Mod, Setting],
         "ge-fx-cavern" | "ge-follower" => &[Main, Setting, Setting],
         "ge-sample-hold" | "ge-pitch-quantize" => &[Main, Mod],
         "ge-math-add" | "ge-math-subtract" | "ge-math-multiply" | "ge-math-divide" | "ge-math-modulo" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
@@ -136,6 +140,12 @@ fn with_module<T>(
             Inlet::Setting => {
                 boxes.push(format!("r t-in{inlet}"));
                 boxes.push("sig~ 1".to_string());
+                connections.push([boxes.len() - 2, 0, boxes.len() - 1, 0]);
+                Some(boxes.len() - 1)
+            }
+            Inlet::Pitch => {
+                boxes.push("r t-pitch".to_string());
+                boxes.push("sig~ 60".to_string());
                 connections.push([boxes.len() - 2, 0, boxes.len() - 1, 0]);
                 Some(boxes.len() - 1)
             }
@@ -1983,6 +1993,48 @@ fn reverb(pd: &mut Pd, dir: &Path) {
     });
 }
 
+// --- keyboard tracking ---------------------------------------------------------------------
+
+/// What a filter lets through of a 1500 Hz sine, from the start of a patch of its own (so that
+/// two calls are in phase), with the cutoff, Tracking, Tracking's input and the key given.
+fn tracked(pd: &mut Pd, dir: &Path, name: &str, cutoff: f32, tracking: f32, input: f32, pitch: f32) -> Vec<f32> {
+    let tracking_inlet = inlets_of(name).len() - 1;
+    with_filter_named(pd, dir, name, |pd| {
+        pd.send_float("t-freq", 1500.0);
+        set(pd, &[("cutoff", cutoff), ("res", 0.3), ("tracking", tracking)]);
+        pd.send_float(&format!("t-in{tracking_inlet}"), input);
+        pd.send_float("t-pitch", pitch);
+        settled(pd, 0.2).0
+    })
+}
+
+/// Every filter adds Tracking x (pitch - 60) semitones to its cutoff: at 1000 Hz with the key
+/// an octave above middle C and Tracking at 100 % it gives the very samples of 2000 Hz at
+/// middle C, and so it does at 50 % two octaves up, and at 100 % times an input of 0.5. At 0 %
+/// the key changes nothing.
+fn key_tracking(pd: &mut Pd, dir: &Path) {
+    let names = [
+        "ge-filter-lp", "ge-filter-hp", "ge-filter-bp", "ge-filter-notch", "ge-filter-allpass",
+        "ge-filter-ladder", "ge-filter-resonator", "ge-filter-soft-lp", "ge-filter-soft-hp",
+    ];
+    let apart = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+    let mut worst = 0.0f32;
+    for name in names {
+        let reference = tracked(pd, dir, name, 2000.0, 0.0, 1.0, 60.0);
+        assert!(rms(&reference) > 0.01, "{name} lets something through to compare");
+        for (tracking, input, pitch, what) in [(100.0, 1.0, 72.0, "100 % an octave up"), (50.0, 1.0, 84.0, "50 % two octaves up"), (100.0, 0.5, 84.0, "100 % x an input of 0.5, two octaves up")] {
+            let difference = apart(&tracked(pd, dir, name, 1000.0, tracking, input, pitch), &reference);
+            assert!(difference < 0.002, "{name} at 1000 Hz, Tracking {what}, should be 2000 Hz: apart by {difference}");
+            worst = worst.max(difference);
+        }
+        let untracked = apart(&tracked(pd, dir, name, 2000.0, 0.0, 1.0, 96.0), &reference);
+        assert!(untracked < 0.002, "{name} at Tracking 0: the key changes nothing, apart by {untracked}");
+        // And the cutoff did move: an octave lower is another sound.
+        assert!(apart(&tracked(pd, dir, name, 1000.0, 0.0, 1.0, 72.0), &reference) > 0.01, "{name}: 1000 Hz is not 2000 Hz");
+    }
+    println!("key tracking: all nine filters an octave up at 100 % (and at 50 % two up, and 100 % x 0.5) within {worst:.6} of an octave higher cutoff");
+}
+
 // --- wrappers of Pd's own filters and reverbs ----------------------------------------------
 
 /// The soft filters are `lop~` and `hip~` rebuilt so that the cutoff can move at audio rate:
@@ -2050,7 +2102,7 @@ fn ladder(pd: &mut Pd, dir: &Path) {
         // The Cutoff input closes it.
         set(pd, &[("cutoff", 4000.0), ("res", 0.0)]);
         let open = quiet_db(pd, 1000.0);
-        pd.send_float("t-in1", 0.0625);
+        pd.send_float("t-in2", 0.0625);
         let closed = quiet_db(pd, 1000.0);
         assert!(closed < open - 6.0, "ladder's Cutoff input closes it: {closed} dB against {open}");
         println!("ge-filter-ladder: sings at {:.0} Hz (rms {:.2}) at full Res with its cutoff at 700 Hz", frequency(&singing), rms(&singing));
@@ -2102,15 +2154,15 @@ fn resonator(pd: &mut Pd, dir: &Path) {
         assert!(low_highs < low_lows - 25.0, "resonator's low output loses the highs: {low_highs} dB against {low_lows}");
         // It works all the way up, which a low-pass built on vcf~ once did not.
         tuned(pd, 18000.0, 0.5);
-        pd.send_float("t-in1", 1.2);
+        pd.send_float("t-in2", 1.2);
         let top = levels(pd, 18000.0);
         assert!(top.0 > -6.0 && top.0 < 6.0 && top.1.is_finite(), "resonator still works at the top of its range: {top:?}");
-        pd.send_float("t-in1", 1.0);
+        pd.send_float("t-in2", 1.0);
         // The Res input multiplies Res: 0.8 x 0.5 is as narrow as 0.4.
         tuned(pd, 1000.0, 0.4);
         let direct = levels(pd, 500.0).0;
         set(pd, &[("res", 0.8)]);
-        pd.send_float("t-in3", 0.5);
+        pd.send_float("t-in4", 0.5);
         render(pd, 0.05);
         close(levels(pd, 500.0).0, direct, 0.2, "resonator's Res input multiplies Res");
         println!("ge-filter-resonator at 1 kHz: band {:.1} dB at the cutoff, {:.1} / {:.1} an octave down at Res 0.5 / 0.9; low output {low_lows:.1} dB at 125 Hz, {low_highs:.1} at 8 kHz", at.0, below.0, narrow.0);
@@ -3275,14 +3327,14 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-osc-pulse", 1, "tune", 12.0, -0.5),
         ("ge-osc-pulse", 2, "fine", 80.0, 0.5),
         ("ge-osc-pulse", 3, "width", 80.0, 0.25),
-        ("ge-filter-lp", 1, "cutoff", 4000.0, 0.25),
-        ("ge-filter-lp", 3, "res", 0.8, 0.5),
-        ("ge-filter-hp", 1, "cutoff", 250.0, 4.0),
-        ("ge-filter-hp", 3, "res", 0.4, 2.0),
-        ("ge-filter-bp", 1, "cutoff", 2400.0, 0.125),
-        ("ge-filter-bp", 3, "res", 1.0, 0.25),
-        ("ge-filter-notch", 1, "cutoff", 660.0, 0.5),
-        ("ge-filter-notch", 3, "res", 0.6, 0.5),
+        ("ge-filter-lp", 2, "cutoff", 4000.0, 0.25),
+        ("ge-filter-lp", 4, "res", 0.8, 0.5),
+        ("ge-filter-hp", 2, "cutoff", 250.0, 4.0),
+        ("ge-filter-hp", 4, "res", 0.4, 2.0),
+        ("ge-filter-bp", 2, "cutoff", 2400.0, 0.125),
+        ("ge-filter-bp", 4, "res", 1.0, 0.25),
+        ("ge-filter-notch", 2, "cutoff", 660.0, 0.5),
+        ("ge-filter-notch", 4, "res", 0.6, 0.5),
         ("ge-shaper-soft", 1, "drive", 24.0, 0.5),
         ("ge-shaper-soft", 3, "bias", 0.8, 0.5),
         ("ge-shaper-hard", 1, "drive", 24.0, 0.25),
@@ -3316,12 +3368,12 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-crossover-3", 2, "upper", 2000.0, 2.0),
         ("ge-eq", 4, "midfreq", 2000.0, 0.5),
         ("ge-eq", 5, "width", 2.0, 0.5),
-        ("ge-filter-allpass", 1, "cutoff", 4000.0, 0.25),
-        ("ge-filter-ladder", 1, "cutoff", 4000.0, 0.25),
-        ("ge-filter-ladder", 3, "res", 0.8, 0.5),
-        ("ge-filter-resonator", 1, "cutoff", 2000.0, 0.5),
-        ("ge-filter-soft-lp", 1, "cutoff", 4000.0, 0.0625),
-        ("ge-filter-soft-hp", 1, "cutoff", 250.0, 4.0),
+        ("ge-filter-allpass", 2, "cutoff", 4000.0, 0.25),
+        ("ge-filter-ladder", 2, "cutoff", 4000.0, 0.25),
+        ("ge-filter-ladder", 4, "res", 0.8, 0.5),
+        ("ge-filter-resonator", 2, "cutoff", 2000.0, 0.5),
+        ("ge-filter-soft-lp", 2, "cutoff", 4000.0, 0.0625),
+        ("ge-filter-soft-hp", 2, "cutoff", 250.0, 4.0),
         ("ge-fx-cavern", 2, "mix", 0.8, 0.5),
         ("ge-fx-room", 4, "mix", 0.8, 0.5),
         ("ge-fx-hall", 4, "mix", 0.8, 0.5),
@@ -3372,12 +3424,12 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
     // bands 100 Hz either side of a tone sitting on the filter's slope.
     let boxes = ["osc~ 1000", "osc~ 100", "*~ 0.5", "+~ 1"];
     let connections = [[1, 0, 2, 0], [2, 0, 3, 0]];
-    let wobbling = |module: usize| (vec!["dac~ 1"], vec![[module, 0, module + 1, 0], [3, 0, module, 1]]);
+    let wobbling = |module: usize| (vec!["dac~ 1"], vec![[module, 0, module + 1, 0], [3, 0, module, 2]]);
     let side_band = with_module(pd, dir, "ge-filter-lp", &boxes, &connections, [Some(0), None, None], wobbling, |pd| {
         pd.send_float("t1-cutoff", 1000.0);
         pd.send_float("t1-res", 0.2);
         // Take the input's own [sig~ 1] out of the sum: the wobble already swings around 1.
-        pd.send_float("t-in1", 0.0);
+        pd.send_float("t-in2", 0.0);
         let wave = settled(pd, 1.0).0;
         (amplitude_at(&wave, 900.0), amplitude_at(&wave, 1100.0), amplitude_at(&wave, 1000.0))
     });
@@ -3460,6 +3512,7 @@ fn modules_do_what_they_are_designed_to() {
     phaser(&mut pd, &dir);
     reverb(&mut pd, &dir);
     soft_filters(&mut pd, &dir);
+    key_tracking(&mut pd, &dir);
     ladder(&mut pd, &dir);
     resonator(&mut pd, &dir);
     pd_reverbs(&mut pd, &dir);

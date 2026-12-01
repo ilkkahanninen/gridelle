@@ -428,8 +428,10 @@
     "pd": "ge-filter-lp",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -439,8 +441,10 @@
     "pd": "ge-filter-hp",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -450,8 +454,10 @@
     "pd": "ge-filter-bp",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -461,8 +467,10 @@
     "pd": "ge-filter-notch",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -472,8 +480,10 @@
     "pd": "ge-filter-allpass",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -483,8 +493,10 @@
     "pd": "ge-filter-ladder",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -494,8 +506,10 @@
     "pd": "ge-filter-resonator",
     "inlets": [
       "main",
+      "main",
       1,
       "mod",
+      1,
       1
     ],
     "args": ""
@@ -505,8 +519,10 @@
     "pd": "ge-filter-soft-lp",
     "inlets": [
       "main",
+      "main",
       1,
-      "mod"
+      "mod",
+      1
     ],
     "args": ""
   },
@@ -515,8 +531,10 @@
     "pd": "ge-filter-soft-hp",
     "inlets": [
       "main",
+      "main",
       1,
-      "mod"
+      "mod",
+      1
     ],
     "args": ""
   },
