@@ -634,7 +634,7 @@ export function analyze(edited: PatchDocument): Analysis {
     diagnostics.push({
       severity: "warning",
       code: "too-many-scopes",
-      message: `Only the first ${SCOPE_SLOTS} Scopes are drawn; the others stay empty.`,
+      message: `Only the first ${SCOPE_SLOTS} Scopes and Values are shown; the others stay empty.`,
     });
   }
 

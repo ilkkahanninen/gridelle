@@ -13,6 +13,8 @@ import { GLYPHS } from "../palette/glyphs";
 import { precordText } from "../precordText";
 import { MOD_INDENT, PORT_INSET, portInset, portOffset, tileRect } from "./geometry";
 import { ScopeView } from "./ScopeView";
+import { ValueView } from "./ValueView";
+import { noteReading, reading } from "./reading";
 
 interface TileProps {
   module: ModuleInstance;
@@ -284,7 +286,9 @@ export const ModuleTile = memo(function ModuleTile({
       </div>
       {narrow && picture && <Glyph type={def.type} className="tile-glyph-body" />}
       {entry && <span className="tile-value">{shownValue(ops.paramValue(module, entry.id))}</span>}
-      {def.tap && <ScopeView module={module} />}
+      {def.tap === "picture" && <ScopeView module={module} />}
+      {def.tap === "number" && <ValueView module={module} format={reading} />}
+      {def.tap === "note" && <ValueView module={module} format={noteReading} />}
       {/* A modulation input is joined to the input it moves, the row above it, from which it is indented. */}
       {def.inputs.map(
         (port, i) =>

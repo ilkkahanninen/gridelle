@@ -102,6 +102,22 @@
     "args": "0 -1"
   },
   {
+    "type": "value",
+    "pd": "ge-value",
+    "inlets": [
+      "main"
+    ],
+    "args": "0 -1"
+  },
+  {
+    "type": "pitch-value",
+    "pd": "ge-value",
+    "inlets": [
+      "main"
+    ],
+    "args": "0 -1"
+  },
+  {
     "type": "osc-sine",
     "pd": "ge-osc-sine",
     "inlets": [

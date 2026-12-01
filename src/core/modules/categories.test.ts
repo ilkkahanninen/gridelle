@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BROWSER_ORDER, CATEGORY_NAMES } from "./categories";
+import { BROWSER_ORDER, CATEGORY_NAMES, SMALL_CATEGORIES } from "./categories";
 import { moduleDefs } from "./registry";
 import type { Category } from "./types";
 
@@ -16,9 +16,10 @@ describe("the module browser's groups", () => {
     expect(groups).toEqual([...groups].sort((a, b) => a - b));
   });
 
-  it("have five modules at least, and none without modules", () => {
+  it("have five modules at least, but the small ones, and none without modules", () => {
     for (const category of Object.keys(CATEGORY_NAMES) as Category[]) {
-      expect(moduleDefs.filter((def) => def.category === category).length, CATEGORY_NAMES[category]).toBeGreaterThanOrEqual(5);
+      const least = SMALL_CATEGORIES.includes(category) ? 1 : 5;
+      expect(moduleDefs.filter((def) => def.category === category).length, CATEGORY_NAMES[category]).toBeGreaterThanOrEqual(least);
     }
   });
 });

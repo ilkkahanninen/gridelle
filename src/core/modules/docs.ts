@@ -10,6 +10,8 @@ export const MODULE_DOCS: Record<string, string> = {
   knob: "A setting for an Organelle knob, as a signal from From to To.",
   aux: "Aux as two gates: while it is held, and from one press to the next.",
   scope: "Draws the signals patched into it, In 2 in a colour of its own.",
+  value: "Shows the signal patched into it as a number.",
+  "pitch-value": "Shows the pitch patched into it as a note: 60 is C4, middle C.",
   block: "A patch of its own in one tile: open it to change what it holds.",
 
   "osc-wavetable": "Plays the cycles of a wavetable, fading between them by Position.",

@@ -26,7 +26,8 @@ describe("searching the modules", () => {
     expect(found("shelf")).toContain("eq");
     // A group's name finds what is in it.
     expect(found("modulation")).toEqual(expect.arrayContaining(["env-adsr", "lfo", "lfo-random", "sample-hold"]));
-    expect(found("utilities")).toEqual(expect.arrayContaining(["math-add", "logic-and", "scope", "comment"]));
+    expect(found("utilities")).toEqual(expect.arrayContaining(["math-add", "logic-and", "comment"]));
+    expect(found("analysis")).toEqual(["scope", "value", "pitch-value"]);
   });
 
   it("needs every word, and finds nothing for nothing", () => {

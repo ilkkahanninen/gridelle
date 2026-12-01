@@ -77,6 +77,7 @@
     "pitch-glide": 0.31,
     "pitch-quantize": 0.37,
     "pitch-transpose": 0.2,
+    "pitch-value": 0.02,
     "sample-grains": 6.92,
     "sample-head": 0.3,
     "sample-hold": 0.12,
@@ -93,7 +94,8 @@
     "stereo-join": 0.0,
     "stereo-split": 0.08,
     "string": 3.39,
-    "tape-head": 0.75
+    "tape-head": 0.75,
+    "value": 0.02
   },
   "reference": "osc-saw"
 }

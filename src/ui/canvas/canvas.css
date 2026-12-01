@@ -348,6 +348,22 @@
   color: var(--scope-second);
 }
 
+/* A Value's number: right of its input's name, in the figures of a meter. */
+.tile-reading {
+  position: absolute;
+  left: 34px;
+  right: 10px;
+  top: 44px;
+  transform: translateY(-50%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: right;
+  font: 18px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--category);
+  pointer-events: none;
+}
+
 /* In the corner of a picture that holds its range: forget it and fit what comes next. */
 .tile-scope-reset {
   position: absolute;

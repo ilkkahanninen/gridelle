@@ -640,7 +640,9 @@ export const mathAndLogic: PatchDocument = voiced({
 /**
  * Three Scopes on a plain synth voice: one on the oscillator, with the envelope at its
  * second input, and one on the envelope, inside the voices, and one outside them, on what
- * is heard: the voices added up.
+ * is heard: the voices added up. A Value inside the voices shows the voice's pitch from
+ * the shelf, and a Pitch with no cable the same through its pre-cord: they come after the
+ * Scopes in the document, so they are the fourth and fifth of them.
  */
 export const scoped: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
@@ -654,6 +656,8 @@ export const scoped: PatchDocument = voiced({
     { id: "ge6", type: "scope", x: 6, y: 0, params: {} },
     { id: "ge7", type: "scope", x: 6, y: 2, params: { time: 3 } },
     { id: "ge8", type: "scope", x: 6, y: 4, params: {} },
+    { id: "ge9", type: "value", x: 2, y: 3, params: {} },
+    { id: "ge10", type: "pitch-value", x: 2, y: 4, params: {} },
   ],
   cables: [
     { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
@@ -663,6 +667,7 @@ export const scoped: PatchDocument = voiced({
     { from: { module: "ge3", port: "out" }, to: { module: "ge6", port: "in2" } },
     { from: { module: "ge3", port: "out" }, to: { module: "ge7", port: "in" } },
     { from: { module: "ge2", port: "out" }, to: { module: "ge8", port: "in" } },
+    { from: { module: "voices", port: "pitch" }, to: { module: "ge9", port: "in" } },
   ],
   pages: [],
 }, ["ge5", "ge8"]);

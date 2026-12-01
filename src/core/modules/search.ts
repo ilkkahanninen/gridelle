@@ -15,6 +15,8 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   knob: "macro control",
   aux: "button switch",
   scope: "oscilloscope",
+  value: "number readout display monitor",
+  "pitch-value": "note tuner readout display monitor",
   "osc-sine": "vco oscillator",
   "osc-tri": "vco oscillator triangle",
   "osc-saw": "vco oscillator sawtooth",

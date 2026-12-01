@@ -3,7 +3,8 @@ import type { Category } from "./types";
 /**
  * The module browser's groups, by what a module is for while patching: the Organelle
  * itself, what makes sound, what moves settings, what plays notes, what shapes sound, and
- * the glue. In the order the browser lists them. Each has five modules at least.
+ * the glue, and what the editor shows of a signal. In the order the browser lists them.
+ * Each has five modules at least, but Analysis (`SMALL_CATEGORIES`).
  */
 export const CATEGORY_NAMES: Record<Category, string> = {
   organelle: "Organelle",
@@ -16,7 +17,14 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   effect: "Effects",
   level: "Level & Mix",
   utility: "Utilities",
+  analysis: "Analysis",
 };
+
+/**
+ * The groups allowed fewer than five modules: Analysis, with what the editor shows of a
+ * signal and nothing else, is a group of its own however few it holds.
+ */
+export const SMALL_CATEGORIES: readonly Category[] = ["analysis"];
 
 /**
  * Every module type once, group by group, in the order the browser shows them; the
@@ -44,5 +52,7 @@ export const BROWSER_ORDER: readonly string[] = [
   // Utilities
   "math-add", "math-subtract", "math-multiply", "math-divide", "math-modulo", "math-constant", "math-scale", "math-crossfade",
   "math-abs", "math-round", "math-min", "math-max", "math-clamp", "math-power", "math-sin",
-  "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "block", "scope", "comment",
+  "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "block", "comment",
+  // Analysis
+  "scope", "value", "pitch-value",
 ];

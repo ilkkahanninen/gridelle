@@ -3,7 +3,9 @@
 //!
 //! Scope 1 is on the oscillator, with the envelope at its second input, and scope 2 on the
 //! envelope, inside the voices, and show one voice: the one that got the latest note.
-//! Scope 3 is outside the voice area and shows what is heard.
+//! Scope 3 is outside the voice area and shows what is heard. The fourth is a Value inside
+//! the voices on the voice's pitch, which goes the same way: the latest note's; the fifth a
+//! Pitch, which gets the same pitch through its pre-cord.
 
 use std::path::PathBuf;
 
@@ -46,7 +48,7 @@ fn scopes_tap_the_first_voice_and_the_sum() {
     let host = pd.open(&repo().join("pd-lib/host.pd")).unwrap();
     let main = pd.open(&repo().join("tests/golden/scoped/main.pd")).expect("run `npm test` to generate the fixtures");
     // Output channels: the first inputs of the scopes from the third, then their second inputs.
-    let (oscillator, envelope, heard) = (2, 3, 4);
+    let (oscillator, envelope, heard, value, note) = (2, 3, 4, 5, 6);
     let second = 2 + SLOTS;
 
     // Before any note: the first voice's oscillator runs on the pitch 60, which it plays an
@@ -58,6 +60,8 @@ fn scopes_tap_the_first_voice_and_the_sum() {
     assert_eq!(peak(&rest[second]), 0.0, "and so does scope 1's second input");
     assert_eq!(peak(&rest[heard]), 0.0, "scope 3 shows silence");
     assert_eq!(peak(&rest[0]), 0.0, "and silence is what is heard");
+    assert_eq!(*rest[value].last().unwrap(), 60.0, "the value shows the first voice's pitch, 60 before any note");
+    assert_eq!(rest[note], rest[value], "and the pitch the same, through its pre-cord");
 
     // One note after another: Pd gives each to the voice that has rested longest, so they go
     // round the voices, and the scopes follow. Each note sounds an octave down.
@@ -69,6 +73,8 @@ fn scopes_tap_the_first_voice_and_the_sum() {
         let sustain = *held[envelope].last().unwrap();
         assert!((sustain - 0.6).abs() < 0.01, "scope 2 shows that note's envelope at its sustain, got {sustain}");
         assert_eq!(held[second], held[envelope], "scope 1's second input shows the same envelope");
+        assert_eq!(*held[value].last().unwrap(), pitch, "the value shows the pitch of note {pitch}");
+        assert_eq!(*held[note].last().unwrap(), pitch, "and so does the pitch");
         pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(0.0)]);
         let released = render(&mut pd, 0.5);
         // A key going up does not move the scopes to another voice: the release is shown.
@@ -88,12 +94,14 @@ fn scopes_tap_the_first_voice_and_the_sum() {
     // The envelope of that voice: at its sustain of 0.6.
     let sustain = *playing[envelope].last().unwrap();
     assert!((sustain - 0.6).abs() < 0.01, "scope 2 shows the envelope at its sustain, got {sustain}");
+    assert_eq!(*playing[value].last().unwrap(), 81.0, "the value shows the pitch of the last note pressed");
+    assert_eq!(*playing[note].last().unwrap(), 81.0, "and so does the pitch");
     // What is heard, before Audio Out's level: three voices at once.
     assert!(peak(tail(heard)) > 0.7, "scope 3 shows the sum of the voices, peak {}", peak(tail(heard)));
     let audible = peak(&playing[0][11025..]);
     assert!((peak(tail(heard)) * 0.25 - audible).abs() < 0.01, "which is what goes to Audio Out at its level of 0.25: {} against {audible}", peak(tail(heard)));
     // The scope channels a patch does not use stay empty.
-    for unused in (5..OUTPUTS).filter(|&channel| channel != second) {
+    for unused in (7..OUTPUTS).filter(|&channel| channel != second) {
         assert_eq!(peak(&playing[unused]), 0.0, "output channel {} is not used", unused + 1);
     }
 

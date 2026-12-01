@@ -106,7 +106,8 @@ export type Category =
   | "distortion"
   | "effect"
   | "level"
-  | "utility";
+  | "utility"
+  | "analysis";
 
 /**
  * Where a module runs: `voice` in every voice (its tile is in the voice area), `global`
@@ -162,11 +163,12 @@ export interface ModuleDef {
    */
   sample?: "writes" | "follows" | "wavetable";
   /**
-   * The editor draws what comes in at this module's inputs (a Scope, two). The compiler
-   * numbers such modules and passes the abstraction that number and the voice it is in
+   * The editor shows what comes in at this module's inputs: as a `picture` (a Scope, two
+   * inputs), a `number` (a Value, one) or a `note` (a Pitch, one). The compiler numbers
+   * such modules together and passes the abstraction that number and the voice it is in
    * (-1 outside the voices), after its id: see `ge-scope`.
    */
-  tap?: boolean;
+  tap?: "picture" | "number" | "note";
   /**
    * The module reads the Organelle's Aux button (through `ge-aux-button` in `main.pd`). A patch
    * with one gives Aux to it: Aux no longer steps the knob pages, so only the first in use is

@@ -607,17 +607,23 @@ describe("compile", () => {
     });
   });
 
-  it("numbers the Scopes and tells each which voice it is in", () => {
+  it("numbers the Scopes and Values and tells each which voice it is in", () => {
     const result = compile(fixtures.scoped, abstractionLibrary);
-    expect(result.scopes).toEqual({ ge6: 1, ge7: 2, ge8: 3 });
+    // The Value and the Pitch are numbered with the Scopes, in document order.
+    expect(result.scopes).toEqual({ ge6: 1, ge7: 2, ge8: 3, ge9: 4, ge10: 5 });
     // Inside the voices the voice number is what [clone] passes as $1; after the Voice Sum it is -1.
     expect(result.files["voice.pd"]).toContain("ge-scope ge6 1 \\$1;");
     expect(result.files["voice.pd"]).toContain("ge-scope ge7 2 \\$1;");
+    expect(result.files["voice.pd"]).toContain("ge-value ge9 4 \\$1;");
+    expect(result.files["voice.pd"]).toContain("ge-value ge10 5 \\$1;");
     expect(result.files["main.pd"]).toContain("ge-scope ge8 3 -1;");
-    // The Scopes in the voices are told which voice got the latest note.
+    // The Scopes and Values in the voices are told which voice got the latest note.
     expect(result.files["main.pd"]).toContain("s ge-scope-voice;");
+    const value = compile(ops.removeModules(fixtures.scoped, new Set(["ge6", "ge7"])), abstractionLibrary);
+    expect(value.scopes).toEqual({ ge8: 1, ge9: 2, ge10: 3 });
+    expect(value.files["main.pd"]).toContain("s ge-scope-voice;");
     // A patch with none there is not.
-    const after = compile(ops.removeModules(fixtures.scoped, new Set(["ge6", "ge7"])), abstractionLibrary);
+    const after = compile(ops.removeModules(fixtures.scoped, new Set(["ge6", "ge7", "ge9", "ge10"])), abstractionLibrary);
     expect(after.scopes).toEqual({ ge8: 1 });
     expect(after.files["main.pd"]).not.toContain("ge-scope-voice");
     expect(compile(fixtures["basic-synth"], abstractionLibrary).files["main.pd"]).not.toContain("ge-scope-voice");
