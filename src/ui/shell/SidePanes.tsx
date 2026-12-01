@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { usePreview } from "../../state/preview";
 import { PANE_SIDE, useUi, type PaneSide, type SidePaneId } from "../../state/ui";
 import { SamplesPane } from "../samples/SamplesPane";
+import { InputPane } from "./InputPane";
 import { OrganellePane } from "./OrganellePane";
 import { ProblemsPane } from "./ProblemsPane";
 import { PresetsPane } from "./PresetsPane";
@@ -24,6 +25,7 @@ const always = () => true;
 
 export const SIDE_PANES: SidePane[] = [
   { id: "presets", label: "Presets", Pane: PresetsPane },
+  { id: "input", label: "Input", Pane: InputPane },
   { id: "samples", label: "Samples", Pane: SamplesPane },
   { id: "organelle", label: "Organelle", Pane: OrganellePane },
   { id: "problems", label: "Problems", Pane: ProblemsPane, useShown: () => usePreview((s) => s.console.length > 0) },

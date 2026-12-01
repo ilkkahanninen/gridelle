@@ -16,6 +16,20 @@ export interface EngineStatus {
   sampleRate: number | null;
 }
 
+/** The audio input devices there are, by name, and which is the default. */
+export interface InputDevices {
+  names: string[];
+  default: string | null;
+}
+
+/** What the Input pane shows of a loop: its file's name, its length and its picture. */
+export interface LoopInfo {
+  name: string;
+  seconds: number;
+  /** Lowest and highest of each column, left and right mixed. */
+  peaks: number[];
+}
+
 /** Patch files by name, e.g. `{ "main.pd": "#N canvas ..." }`. */
 export type PatchFiles = Record<string, string>;
 
@@ -52,6 +66,24 @@ export interface PreviewEngine {
    * middle (the second's, when the first is flat), so a steady wave stands still.
    */
   scope(slot: number, length: number, columns: number, trigger: boolean): Promise<number[][]>;
+  /** The audio input devices there are. */
+  inputDevices(): Promise<InputDevices>;
+  /**
+   * Make an audio input device the input (`null`: the default), opened while the patch has an
+   * Audio In. The answer is why that cannot be (a device not connected), or `null`.
+   */
+  setInputDevice(name: string | null): Promise<string | null>;
+  /**
+   * Make a sound file the input, playing over and over from now, whatever the patch. Rejects
+   * with the reason when the file cannot be read, and the input stays as it was.
+   */
+  setInputLoop(path: string): Promise<LoopInfo>;
+  /** The loop's level: 1 as recorded. */
+  setLoopLevel(level: number): Promise<void>;
+  /** Start the loop again from its beginning. */
+  restartLoop(): Promise<void>;
+  /** How far through the loop the input is, 0 to 1. */
+  loopPosition(): Promise<number>;
   /** Subscribe to patch output. Resolves to an unsubscribe function. */
   onEvent(handler: (event: PdEvent) => void): Promise<() => void>;
 }
@@ -63,6 +95,12 @@ const desktopEngine: PreviewEngine = {
   setVolume: (volume) => invoke("engine_set_volume", { volume }),
   levels: () => invoke<[number, number, number, number]>("engine_levels"),
   scope: (slot, length, columns, trigger) => invoke<number[][]>("engine_scope", { slot, length, columns, trigger }),
+  inputDevices: () => invoke<InputDevices>("engine_input_devices"),
+  setInputDevice: (name) => invoke<string | null>("engine_set_input_device", { name }),
+  setInputLoop: (path) => invoke<LoopInfo>("engine_set_input_loop", { path }),
+  setLoopLevel: (level) => invoke("engine_set_loop_level", { level }),
+  restartLoop: () => invoke("engine_restart_loop"),
+  loopPosition: () => invoke<number>("engine_loop_position"),
   onEvent: (handler) => listen<PdEvent>("pd-event", (e) => handler(e.payload)),
 };
 
@@ -74,6 +112,14 @@ const silentEngine: PreviewEngine = {
   setVolume: async () => {},
   levels: async () => [0, 0, 0, 0],
   scope: async () => [],
+  inputDevices: async () => ({ names: [], default: null }),
+  setInputDevice: async () => null,
+  setInputLoop: async () => {
+    throw "Playing a sound into the patch needs the desktop app.";
+  },
+  setLoopLevel: async () => {},
+  restartLoop: async () => {},
+  loopPosition: async () => 0,
   onEvent: async () => () => {},
 };
 

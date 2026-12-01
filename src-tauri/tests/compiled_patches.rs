@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use gridelle_lib::engine::audio::close_patches;
 use gridelle_lib::engine::pd::{Atom, Pd, PdEvent};
 use gridelle_lib::samples::{self, SampleFile};
 
@@ -377,8 +378,8 @@ fn golden_patches_play_in_pd() {
             the_filter_follows_the_key(&mut pd);
         }
 
-        pd.close(main);
-        pd.close(host);
+        // As the preview closes a patch it reloads: the host stand-in was opened first.
+        close_patches(&mut pd, vec![host, main]);
 
         let prints: Vec<String> = events
             .try_iter()

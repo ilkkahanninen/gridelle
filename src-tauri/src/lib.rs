@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use engine::audio::Engine;
+use engine::audio::{Engine, InputDevices};
+use engine::input_loop::LoopInfo;
 use engine::pd::{Atom, PdEvent};
 use samples::{SampleFile, SampleInfo, Source, WavetableInfo};
 
@@ -97,6 +98,42 @@ fn engine_scope(state: State<EngineState>, slot: usize, length: usize, columns: 
 #[tauri::command]
 fn engine_levels(state: State<EngineState>) -> Result<[f32; 4], String> {
     Ok(state.get()?.levels())
+}
+
+/// The audio input devices there are, for the Input pane.
+#[tauri::command]
+fn engine_input_devices(state: State<EngineState>) -> Result<InputDevices, String> {
+    Ok(state.get()?.input_devices())
+}
+
+/// Make a device the input (none: the default). The answer is why it cannot be, if it cannot.
+#[tauri::command]
+fn engine_set_input_device(state: State<EngineState>, name: Option<String>) -> Result<Option<String>, String> {
+    Ok(state.get()?.set_input_device(name))
+}
+
+/// Make a sound file the input, playing over and over from now. Reading it takes a moment.
+#[tauri::command(async)]
+fn engine_set_input_loop(state: State<'_, EngineState>, path: String) -> Result<LoopInfo, String> {
+    state.get()?.set_input_loop(&path)
+}
+
+#[tauri::command]
+fn engine_set_loop_level(state: State<EngineState>, level: f32) -> Result<(), String> {
+    state.get()?.set_loop_level(level);
+    Ok(())
+}
+
+#[tauri::command]
+fn engine_restart_loop(state: State<EngineState>) -> Result<(), String> {
+    state.get()?.restart_loop();
+    Ok(())
+}
+
+/// How far through the loop the input is, 0 to 1, for the Input pane's playhead.
+#[tauri::command]
+fn engine_loop_position(state: State<EngineState>) -> Result<f32, String> {
+    Ok(state.get()?.loop_position())
 }
 
 #[tauri::command(async)]
@@ -251,6 +288,12 @@ pub fn run() {
             engine_send,
             engine_set_volume,
             engine_levels,
+            engine_input_devices,
+            engine_set_input_device,
+            engine_set_input_loop,
+            engine_set_loop_level,
+            engine_restart_loop,
+            engine_loop_position,
             engine_scope,
             sample_info,
             wavetable_info,

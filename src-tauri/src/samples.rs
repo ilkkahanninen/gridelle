@@ -129,6 +129,34 @@ fn file_name(path: &str) -> String {
 
 /// Decode a sound file and mix its channels to one.
 pub fn decode(path: &str) -> Result<Sound, String> {
+    let (rate, samples) = read(path, 1, |data, channels, out| {
+        out.extend(data.chunks(channels).map(|frame| frame.iter().sum::<f32>() / channels as f32));
+    })?;
+    Ok(Sound { rate, samples })
+}
+
+/// A decoded sound in two channels, left and right interleaved, at its own rate.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StereoSound {
+    pub rate: u32,
+    pub samples: Vec<f32>,
+}
+
+/// Decode a sound file into two channels: a mono file on both sides, of more than two
+/// channels the first two. What the preview's input plays as a loop (`engine/input_loop.rs`).
+pub fn decode_stereo(path: &str) -> Result<StereoSound, String> {
+    let (rate, samples) = read(path, 2, |data, channels, out| {
+        for frame in data.chunks(channels) {
+            out.push(frame[0]);
+            out.push(*frame.get(1).unwrap_or(&frame[0]));
+        }
+    })?;
+    Ok(StereoSound { rate, samples })
+}
+
+/// Decode a sound file: `keep` is given each packet's samples, interleaved, and its number
+/// of channels, and adds `width` values a frame to the sound. The rate and what it kept.
+fn read(path: &str, width: usize, mut keep: impl FnMut(&[f32], usize, &mut Vec<f32>)) -> Result<(u32, Vec<f32>), String> {
     let name = file_name(path);
     let unreadable = |why: String| format!("{name} could not be read as a sound file ({why}).");
 
@@ -183,15 +211,15 @@ pub fn decode(path: &str) -> Result<Sound, String> {
             *buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
         }
         buffer.copy_interleaved_ref(decoded);
-        samples.extend(buffer.samples().chunks(channels).map(|frame| frame.iter().sum::<f32>() / channels as f32));
-        if rate > 0 && samples.len() as u64 > MAX_SECONDS * rate as u64 {
+        keep(buffer.samples(), channels, &mut samples);
+        if rate > 0 && samples.len() as u64 > MAX_SECONDS * rate as u64 * width as u64 {
             return Err(format!("{name} is longer than {} minutes, which is more than a sample can be.", MAX_SECONDS / 60));
         }
     }
     if rate == 0 || samples.is_empty() {
         return Err(unreadable("there is no sound in it".into()));
     }
-    Ok(Sound { rate, samples })
+    Ok((rate, samples))
 }
 
 /// A mono, 16-bit WAV of the sound.
@@ -217,7 +245,7 @@ pub fn wav_bytes(sound: &Sound) -> Vec<u8> {
 }
 
 /// The lowest and highest sample of each of up to `columns` stretches of the sound.
-fn peaks(samples: &[f32], columns: usize) -> Vec<f32> {
+pub(crate) fn peaks(samples: &[f32], columns: usize) -> Vec<f32> {
     let columns = columns.min(samples.len());
     let mut picture = Vec::with_capacity(columns * 2);
     for column in 0..columns {
@@ -538,6 +566,21 @@ mod tests {
         assert!((tone - 0.125 * std::f32::consts::FRAC_1_SQRT_2).abs() < 0.001, "two channels in step give the tone, got {tone}");
         let opposed = decode(&sound("tone-stereo-opposed.wav")).unwrap();
         assert!(opposed.samples.iter().all(|s| s.abs() < 1e-4), "two channels opposed cancel");
+    }
+
+    #[test]
+    fn decodes_two_channels_apart() {
+        // The opposed file, which mixed to one is silence, keeps its two sides.
+        let opposed = decode_stereo(&sound("tone-stereo-opposed.wav")).unwrap();
+        let mono = decode(&sound("tone-stereo-opposed.wav")).unwrap();
+        assert_eq!((opposed.rate, opposed.samples.len()), (mono.rate, mono.samples.len() * 2));
+        let (left, right): (Vec<f32>, Vec<f32>) = opposed.samples.chunks(2).map(|f| (f[0], f[1])).unzip();
+        assert!(left.iter().any(|s| s.abs() > 0.05), "the left side has the tone");
+        assert!(left.iter().zip(&right).all(|(l, r)| (l + r).abs() < 1e-4), "the right side is the left upside down");
+        // A mono file is the same on both sides.
+        let tone = decode_stereo(&sound("tone-16.wav")).unwrap();
+        assert!(tone.samples.chunks(2).all(|f| f[0] == f[1]));
+        assert_eq!(tone.samples.len(), decode(&sound("tone-16.wav")).unwrap().samples.len() * 2);
     }
 
     #[test]

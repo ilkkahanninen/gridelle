@@ -1,0 +1,91 @@
+.input-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.input-pane p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.input-pane .input-warning {
+  color: var(--accent);
+}
+
+.input-pane .input-problem {
+  color: var(--danger);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A way to feed the patch: the one playing has the accent down its side. */
+.input-source {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.input-source-on {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.input-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.input-choice input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.input-choice h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.input-loop-name {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.input-loop-name span {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The loop's picture, and the line where it is playing. */
+.input-picture {
+  position: relative;
+  --category: var(--accent);
+}
+
+.input-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 4px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.input-loop-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}

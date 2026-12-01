@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { startPresets } from "./state/presets";
+import { startInput } from "./state/input";
 import { refreshLibrary } from "./state/library";
 import { cancelAssign } from "./state/assign";
 import { installMenu } from "./bridge/menu";
@@ -113,6 +114,8 @@ function App() {
   useEffect(() => startPreviewSync(), []);
   // The presets that come with the editor are files in the presets folder from its first run on.
   useEffect(() => void startPresets(), []);
+  // What plays into the patch's Audio In, as it was left.
+  useEffect(() => void startInput(), []);
   useEffect(() => void refreshLibrary(), []);
   // The desktop app's menu bar; nothing in a plain browser.
   useEffect(() => void installMenu(), []);
