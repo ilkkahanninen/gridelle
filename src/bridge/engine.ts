@@ -84,6 +84,15 @@ export interface PreviewEngine {
   restartLoop(): Promise<void>;
   /** How far through the loop the input is, 0 to 1. */
   loopPosition(): Promise<number>;
+  /** The MIDI inputs there are, by name. */
+  midiInputs(): Promise<string[]>;
+  /**
+   * Play the patch from the MIDI keyboard by `name` (its notes go to `notes`, as the
+   * Organelle's keys' do), or from none. Rejects with the reason it cannot be opened.
+   */
+  connectMidi(name: string | null): Promise<void>;
+  /** Hear of each note the MIDI keyboard plays (a velocity of 0 ends one). Resolves to an unsubscribe function. */
+  onMidiNote(handler: (pitch: number, velocity: number) => void): Promise<() => void>;
   /** Subscribe to patch output. Resolves to an unsubscribe function. */
   onEvent(handler: (event: PdEvent) => void): Promise<() => void>;
 }
@@ -101,6 +110,9 @@ const desktopEngine: PreviewEngine = {
   setLoopLevel: (level) => invoke("engine_set_loop_level", { level }),
   restartLoop: () => invoke("engine_restart_loop"),
   loopPosition: () => invoke<number>("engine_loop_position"),
+  midiInputs: () => invoke<string[]>("midi_inputs"),
+  connectMidi: (name) => invoke("midi_connect", { name }),
+  onMidiNote: (handler) => listen<{ pitch: number; velocity: number }>("midi-note", (e) => handler(e.payload.pitch, e.payload.velocity)),
   onEvent: (handler) => listen<PdEvent>("pd-event", (e) => handler(e.payload)),
 };
 
@@ -120,6 +132,9 @@ const silentEngine: PreviewEngine = {
   setLoopLevel: async () => {},
   restartLoop: async () => {},
   loopPosition: async () => 0,
+  midiInputs: async () => [],
+  connectMidi: async () => {},
+  onMidiNote: async () => () => {},
   onEvent: async () => () => {},
 };
 

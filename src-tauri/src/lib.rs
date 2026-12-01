@@ -6,6 +6,7 @@ pub mod organelle;
 pub mod presets;
 pub mod blocks;
 pub mod quit;
+pub mod midi;
 
 use std::collections::HashMap;
 
@@ -128,6 +129,20 @@ fn engine_set_loop_level(state: State<EngineState>, level: f32) -> Result<(), St
 fn engine_restart_loop(state: State<EngineState>) -> Result<(), String> {
     state.get()?.restart_loop();
     Ok(())
+}
+
+/// The MIDI inputs there are, for the Input pane.
+#[tauri::command]
+fn midi_inputs() -> Result<Vec<String>, String> {
+    midi::Midi::inputs()
+}
+
+/// Play the patch from the MIDI keyboard by `name`, or from none. Each note it plays is also
+/// told to the editor as a `midi-note` event.
+#[tauri::command]
+fn midi_connect(app: AppHandle, state: State<EngineState>, midi: State<midi::Midi>, name: Option<String>) -> Result<(), String> {
+    let to = state.get()?.messenger();
+    midi.connect(name.as_deref(), &to, &app)
 }
 
 /// How far through the loop the input is, 0 to 1, for the Input pane's playhead.
@@ -279,6 +294,7 @@ pub fn run() {
                 eprintln!("preview engine did not start: {e}");
             }
             app.manage(state);
+            app.manage(midi::Midi::default());
             Ok(())
         })
         .on_window_event(quit::on_window_event)
@@ -294,6 +310,8 @@ pub fn run() {
             engine_set_loop_level,
             engine_restart_loop,
             engine_loop_position,
+            midi_inputs,
+            midi_connect,
             engine_scope,
             sample_info,
             wavetable_info,

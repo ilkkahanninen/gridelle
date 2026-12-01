@@ -97,6 +97,21 @@ struct Message {
     atoms: Vec<Atom>,
 }
 
+/// Where messages for the patch are queued, for whoever sends from a thread of its own (a MIDI
+/// keyboard): they are applied at the start of the next audio callback, as `Engine::send`'s.
+#[derive(Clone)]
+pub struct Messenger(Arc<Mutex<rtrb::Producer<Message>>>);
+
+impl Messenger {
+    pub fn send(&self, recv: &str, atoms: Vec<Atom>) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(Message { recv: recv.to_string(), atoms })
+            .map_err(|_| "engine message queue is full".to_string())
+    }
+}
+
 /// Shared between the audio callback and the control side.
 struct Shared {
     /// Reload fade, 0.0 or 1.0, stored as f32 bits.
@@ -134,7 +149,7 @@ struct Loaded {
 
 pub struct Engine {
     shared: Arc<Shared>,
-    queue: Mutex<rtrb::Producer<Message>>,
+    queue: Messenger,
     loaded: Mutex<Option<Loaded>>,
     _bindings: Mutex<Vec<Binding>>,
     _stream: Mutex<cpal::Stream>,
@@ -212,7 +227,7 @@ impl Engine {
 
         Ok(Engine {
             shared,
-            queue: Mutex::new(producer),
+            queue: Messenger(Arc::new(Mutex::new(producer))),
             loaded: Mutex::new(None),
             _bindings: Mutex::new(bindings),
             _stream: Mutex::new(stream),
@@ -247,11 +262,12 @@ impl Engine {
     /// Queue a message for a receiver in the patch (`knob1`, `notes`, a parameter name, ...).
     /// It is applied at the start of the next audio callback.
     pub fn send(&self, recv: &str, atoms: Vec<Atom>) -> Result<(), String> {
-        self.queue
-            .lock()
-            .unwrap()
-            .push(Message { recv: recv.to_string(), atoms })
-            .map_err(|_| "engine message queue is full".to_string())
+        self.queue.send(recv, atoms)
+    }
+
+    /// A sender of messages to the patch that can be kept on another thread.
+    pub fn messenger(&self) -> Messenger {
+        self.queue.clone()
     }
 
     /// Make the input what the Input pane chose and the patch needs. A device is opened only

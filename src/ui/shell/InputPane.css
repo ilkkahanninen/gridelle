@@ -36,6 +36,17 @@
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+.input-source h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.input-pane .input-midi-note {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 .input-choice {
   display: flex;
   align-items: center;

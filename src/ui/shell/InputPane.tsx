@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { engine } from "../../bridge/engine";
-import { chooseDevice, hearsInput, loadLoop, playLoop, refreshDevices, restartLoop, setLoopLevel, useInput } from "../../state/input";
+import { chooseDevice, chooseMidi, hearsInput, loadLoop, playLoop, refreshDevices, restartLoop, setLoopLevel, useInput } from "../../state/input";
 import { usePreview } from "../../state/preview";
 import { useEditor } from "../../state/store";
 import { Knob } from "../controls/Knob";
 import { Select } from "../controls/Select";
+import { noteReading } from "../canvas/reading";
 import { Waveform } from "../samples/SamplesPane";
 import "./InputPane.css";
 
@@ -39,12 +40,13 @@ function LoopPicture({ peaks, playing }: { peaks: number[]; playing: boolean }) 
 }
 
 /**
- * What plays into the patch's Audio In here in the editor, for the side pane of that name:
- * an audio input device, or a sound file over and over (to hear what a patch does to an
- * instrument). Not saved with the patch; remembered between runs (`state/input.ts`).
+ * What plays into the patch here in the editor, for the side pane of that name: into its
+ * Audio In an audio input device, or a sound file over and over (to hear what a patch does
+ * to an instrument); and the notes of a MIDI keyboard. Not saved with the patch; remembered
+ * between runs (`state/input.ts`).
  */
 export function InputPane() {
-  const { kind, device, loop, level, devices, defaultDevice, deviceProblem, loopProblem, loading } = useInput();
+  const { kind, device, loop, level, devices, defaultDevice, deviceProblem, loopProblem, loading, midi, midiInputs, midiProblem, midiNote } = useInput();
   const running = usePreview((s) => s.engine.kind === "ready");
   const openProblem = usePreview((s) => s.inputProblem);
   const hears = useEditor((s) => hearsInput(s.doc.modules));
@@ -69,7 +71,7 @@ export function InputPane() {
 
   return (
     <div className="input-pane">
-      <p>What plays into the patch's Audio In here in the editor. It is not saved with the patch.</p>
+      <p>What plays into the patch here in the editor: its audio input, and a MIDI keyboard. None of it is saved with the patch.</p>
       {!hears && <p className="input-warning">This patch has no Audio In module: add one to hear the input.</p>}
 
       <section className={kind === "device" ? "input-source input-source-on" : "input-source"}>
@@ -105,6 +107,25 @@ export function InputPane() {
           {loading ? "Reading…" : loop ? "Load another sound…" : "Load sound…"}
         </button>
         {loopProblem && <p className="input-problem">{loopProblem}</p>}
+      </section>
+
+      <section className={midi && !midiProblem ? "input-source input-source-on" : "input-source"}>
+        <h3>MIDI keyboard</h3>
+        <Select
+          value={midi ?? ""}
+          items={[
+            { value: "", label: "None" },
+            ...midiInputs.map((name) => ({ value: name, label: name })),
+            ...(midi && !midiInputs.includes(midi) ? [{ value: midi, label: `${midi} (not connected)` }] : []),
+          ]}
+          label="MIDI keyboard"
+          onChange={(name) => void chooseMidi(name || null)}
+        />
+        <p>Its notes play the patch, as the Organelle's keys do, on any channel.</p>
+        {midi && !midiProblem && (
+          <p className="input-midi-note">{midiNote ? `Last note: ${noteReading(midiNote.pitch)}${midiNote.held ? ", held" : ""}` : "Play a key to see it heard."}</p>
+        )}
+        {midiProblem && <p className="input-problem">{midiProblem}</p>}
       </section>
     </div>
   );

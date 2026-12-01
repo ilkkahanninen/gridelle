@@ -27,6 +27,8 @@ rtrb = "0.4.1"
 tauri-plugin-dialog = "2.8.4"
 # Plain HTTP to the Organelle on the local network, so no TLS.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "multipart", "query", "form"] }
+# MIDI keyboards into the preview (`midi.rs`).
+midir = "0.11"
 symphonia = { version = "0.5.4", default-features = false, features = ["wav", "aiff", "flac", "mp3", "ogg", "vorbis", "pcm", "adpcm"] }
 
 # For the quit guard: an `applicationShouldTerminate:` on the app delegate (`quit.rs`).
