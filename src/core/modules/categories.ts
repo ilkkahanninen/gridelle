@@ -16,6 +16,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   distortion: "Distortion",
   effect: "Effects",
   level: "Level & Mix",
+  math: "Math",
   utility: "Utilities",
   analysis: "Analysis",
 };
@@ -49,9 +50,10 @@ export const BROWSER_ORDER: readonly string[] = [
   "fx-delay", "fx-reverb", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
   // Level & Mix
   "amp", "attenuator", "mixer", "pan", "stereo-split", "stereo-join", "ms-join", "compressor", "limiter",
-  // Utilities
+  // Math
   "math-add", "math-subtract", "math-multiply", "math-divide", "math-modulo", "math-constant", "math-scale", "math-crossfade",
   "math-abs", "math-round", "math-min", "math-max", "math-clamp", "math-power", "math-sin",
+  // Utilities
   "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "block", "comment",
   // Analysis
   "scope", "value", "pitch-value",

@@ -106,6 +106,7 @@ export type Category =
   | "distortion"
   | "effect"
   | "level"
+  | "math"
   | "utility"
   | "analysis";
 

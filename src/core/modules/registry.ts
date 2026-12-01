@@ -1081,19 +1081,19 @@ const DEFS: ModuleDef[] = [
   effect("fx-room", "Room", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
   effect("fx-hall", "Hall", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
   // Math: sums, products and the like, on any kind of signal.
-  operator("math-add", "Add", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
-  operator("math-subtract", "Subtract", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-add", "Add", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-subtract", "Subtract", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // A ring modulator for two sounds, a VCA for a sound and a modulation.
-  operator("math-multiply", "Multiply", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-multiply", "Multiply", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // Pd's own division: 0 where B is 0, as in Pd 0.49 too. B rests at 0 like any input.
-  operator("math-divide", "Divide", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-divide", "Divide", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // B times the fraction of A / B: from 0 towards B, with B's sign, and 0 where B is 0.
-  operator("math-modulo", "Modulo", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-modulo", "Modulo", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // A value as a signal, to patch into any input: typed in the settings pane, shown on the tile.
   {
     type: "math-constant",
     name: "Constant",
-    category: "utility",
+    category: "math",
     width: 1,
     height: 1,
     inputs: [],
@@ -1102,12 +1102,12 @@ const DEFS: ModuleDef[] = [
     pd: "ge-math-constant",
   },
   // An attenuverter with an offset: in x Amount + Offset.
-  calculator("math-scale", "Scale", "utility", [anyInput("in", "In"), settingInput("amount", "Amount"), settingInput("offset", "Offset")], anyOutput, [
+  calculator("math-scale", "Scale", "math", [anyInput("in", "In"), settingInput("amount", "Amount"), settingInput("offset", "Offset")], anyOutput, [
     { id: "amount", label: "Amount", min: -2, max: 2, default: 1, curve: "lin" },
     { id: "offset", label: "Offset", min: -1, max: 1, default: 0, curve: "lin" },
   ]),
   // A at Mix 0, B at Mix 1, a straight blend between.
-  calculator("math-crossfade", "Crossfade", "utility", [anyInput("a", "A"), anyInput("b", "B"), settingInput("mix", "Mix")], anyOutput, [
+  calculator("math-crossfade", "Crossfade", "math", [anyInput("a", "A"), anyInput("b", "B"), settingInput("mix", "Mix")], anyOutput, [
     level("mix", "Mix", 1, 0.5),
   ]),
   // A lag: follows its input, taking Rise to go up and Fall to come down (95 % of the way).
@@ -1115,26 +1115,26 @@ const DEFS: ModuleDef[] = [
     { id: "rise", label: "Rise", min: 0.1, max: 5000, default: 50, curve: "exp", unit: "ms" },
     { id: "fall", label: "Fall", min: 0.1, max: 5000, default: 50, curve: "exp", unit: "ms" },
   ]),
-  operator("math-abs", "Abs", "utility", [anyInput("in", "In")], anyOutput),
+  operator("math-abs", "Abs", "math", [anyInput("in", "In")], anyOutput),
   // To the nearest whole number; a half goes up.
-  operator("math-round", "Round", "utility", [anyInput("in", "In")], anyOutput),
-  operator("math-min", "Min", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
-  operator("math-max", "Max", "utility", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-round", "Round", "math", [anyInput("in", "In")], anyOutput),
+  operator("math-min", "Min", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
+  operator("math-max", "Max", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   // In held between Low and High; where Low is above High it gives High. At its defaults it
   // keeps a signal within 0 to 1, what the inputs of settings take.
-  calculator("math-clamp", "Clamp", "utility", [anyInput("in", "In"), settingInput("low", "Low"), settingInput("high", "High")], anyOutput, [
+  calculator("math-clamp", "Clamp", "math", [anyInput("in", "In"), settingInput("low", "Low"), settingInput("high", "High")], anyOutput, [
     { id: "low", label: "Low", min: -1, max: 1, default: 0, curve: "lin" },
     { id: "high", label: "High", min: -1, max: 1, default: 1, curve: "lin" },
   ]),
   // |In| to the power of Exponent, with In's sign, so that a modulation is curved alike on
   // both sides of 0. Never infinite: what a negative exponent makes of a tiny In stops at
   // e^80, and 0 stays 0.
-  calculator("math-power", "Power", "utility", [anyInput("in", "In"), settingInput("exponent", "Exponent")], anyOutput, [
+  calculator("math-power", "Power", "math", [anyInput("in", "In"), settingInput("exponent", "Exponent")], anyOutput, [
     { id: "exponent", label: "Exponent", short: "Exp", min: 0.1, max: 10, default: 1, curve: "exp" },
   ]),
   // The sine of a phase in cycles: one whole cycle from 0 to 1, starting at 0 going up, as
   // from a Clock's Phase or a ramp. A phase outside 0 to 1 wraps.
-  operator("math-sin", "Sin", "utility", [anyInput("phase", "Phase")], anyOutput),
+  operator("math-sin", "Sin", "math", [anyInput("phase", "Phase")], anyOutput),
   // Logic: a signal is on above a half, and what comes out is 0 or 1.
   // On while A is above Threshold. Threshold's input makes it a comparison of two signals.
   calculator("logic-compare", "Compare", "utility", [anyInput("a", "A"), settingInput("threshold", "Threshold")], gateOutput, [
