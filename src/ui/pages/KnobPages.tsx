@@ -1,21 +1,13 @@
 import { defOf } from "../../core/modules/block";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as ops from "../../core/model/ops";
 import { MAX_PAGES } from "../../core/model/types";
 import { armKnob, cancelAssign } from "../../state/assign";
 import { useEditor } from "../../state/store";
 import { useUi } from "../../state/ui";
+import { Caret } from "../controls/Caret";
+import { Menu } from "../controls/Menu";
 import "./KnobPages.css";
-
-/** A caret, pointing the way its button goes. */
-function Caret({ to }: { to: "left" | "right" | "down" }) {
-  const path = { left: "M7.5 2.5L3.5 6L7.5 9.5", right: "M4.5 2.5L8.5 6L4.5 9.5", down: "M2.5 4.5L6 8.5L9.5 4.5" }[to];
-  return (
-    <svg className="pages-caret" viewBox="0 0 12 12" aria-hidden="true">
-      <path d={path} />
-    </svg>
-  );
-}
 
 /**
  * What the Organelle's four knobs control. There are always eight pages, each mapping
@@ -24,7 +16,8 @@ function Caret({ to }: { to: "left" | "right" | "down" }) {
  * tiles' knobs share, and the page shown here has its badges ringed.
  *
  * The row at the top goes from page to page: back, the page's name, a list of all eight
- * to jump to one, and forward.
+ * to jump to one, and forward, round from the last page to the first. It is the strip of a
+ * dropdown (`controls/Select.tsx`) with the name in the middle.
  *
  * A knob is given a setting by clicking it here while it is unassigned, which arms it
  * (`state/assign.ts`), and then clicking a knob on the grid.
@@ -34,7 +27,14 @@ export function KnobPages() {
   const modules = useEditor((s) => s.doc.modules);
   const apply = useEditor((s) => s.apply);
   const index = useUi((s) => s.knobPage);
-  const show = (knobPage: number) => useUi.setState({ knobPage: Math.min(MAX_PAGES - 1, Math.max(0, knobPage)) });
+  const show = (knobPage: number) => useUi.setState({ knobPage: (knobPage + MAX_PAGES) % MAX_PAGES });
+  const [nav, setNav] = useState<HTMLDivElement | null>(null);
+  const [picking, setPicking] = useState(false);
+  const pick = useRef<HTMLButtonElement>(null);
+  const closePick = useCallback((refocus: boolean) => {
+    setPicking(false);
+    if (refocus) pick.current?.focus();
+  }, []);
   const assigning = useUi((s) => s.assigning);
   const page = ops.pageAt({ pages }, index);
 
@@ -45,8 +45,8 @@ export function KnobPages() {
 
   return (
     <section className="pages" aria-label="Knob pages">
-      <div className={`pages-nav page-color-${index}`}>
-        <button className="pages-step" aria-label="Previous page" title="Previous page" disabled={index === 0} onClick={() => show(index - 1)}>
+      <div ref={setNav} className={`select pages-nav page-color-${index}`}>
+        <button className="select-step" aria-label="Previous page" title="Previous page" onClick={() => show(index - 1)}>
           <Caret to="left" />
         </button>
         <input
@@ -58,24 +58,37 @@ export function KnobPages() {
           spellCheck={false}
           onChange={(e) => apply((doc) => ops.renamePage(doc, index, e.target.value), `page-name:${index}`)}
         />
-        {/* The list is the system's own, opened from a button that shows only its caret. */}
-        <span className="pages-pick" title="Go to a page">
-          <select aria-label="Go to a page" value={index} onChange={(e) => show(Number(e.target.value))}>
-            {Array.from({ length: MAX_PAGES }, (_, i) => {
-              const each = ops.pageAt({ pages }, i);
-              return (
-                <option key={i} value={i}>
-                  {i + 1}. {each.name || ops.defaultPageName(i)}
-                  {ops.pageInUse(each) ? "" : " (empty)"}
-                </option>
-              );
-            })}
-          </select>
+        <button
+          ref={pick}
+          className="select-step"
+          aria-label="Go to a page"
+          title="Go to a page"
+          aria-haspopup="listbox"
+          aria-expanded={picking}
+          onClick={() => setPicking((was) => !was)}
+        >
           <Caret to="down" />
-        </span>
-        <button className="pages-step" aria-label="Next page" title="Next page" disabled={index === MAX_PAGES - 1} onClick={() => show(index + 1)}>
+        </button>
+        <button className="select-step" aria-label="Next page" title="Next page" onClick={() => show(index + 1)}>
           <Caret to="right" />
         </button>
+        {picking && nav && (
+          <Menu
+            anchor={nav}
+            trigger={pick.current}
+            label="Pages"
+            items={Array.from({ length: MAX_PAGES }, (_, i) => {
+              const each = ops.pageAt({ pages }, i);
+              return { value: String(i), label: `${i + 1}. ${each.name || ops.defaultPageName(i)}`, note: ops.pageInUse(each) ? undefined : "empty" };
+            })}
+            marks={[String(index)]}
+            onChoose={(chosen) => {
+              closePick(true);
+              show(Number(chosen));
+            }}
+            onClose={closePick}
+          />
+        )}
       </div>
 
       <ol className={`pages-knobs page-color-${index}`}>

@@ -24,6 +24,8 @@ import { MAX_COMMENT } from "../../core/model/comment";
 import { MODULE_DOCS } from "../../core/modules/docs";
 import { SYNC_INPUT, SYNC_MODE_PARAM } from "../../core/modules/registry";
 import { wavetableGroups } from "../../core/wavetables/banks";
+import { Select } from "../controls/Select";
+import type { MenuItem, MenuOption } from "../controls/menuModel";
 import { visibleDef } from "../../core/modules/shape";
 import type { ModuleDef, ParamDef } from "../../core/modules/types";
 import { usePreview } from "../../state/preview";
@@ -53,8 +55,9 @@ function ChoiceRow({ module, param }: { module: ModuleInstance; param: ParamDef 
   };
   const offered = (i: number) => !isSample || i === value || usable(i);
   const text = (option: string, i: number) => (isSample ? `${sampleLetter(i)}: ${describeSample(samples?.[i] ?? null)}` : option);
-  // For a Wavetable oscillator the list goes on with every wavetable the editor has:
-  // choosing one puts it in a slot of the patch (`ops.setWavetable`) and the module on that.
+  // For a Wavetable oscillator the list goes on with every wavetable the editor has, a
+  // group a submenu: choosing one puts it in a slot of the patch (`ops.setWavetable`, the
+  // module's own when no other uses it) and the module on that.
   const BANK = "bank:";
   const choose = (chosen: string) =>
     useEditor
@@ -62,32 +65,35 @@ function ChoiceRow({ module, param }: { module: ModuleInstance; param: ParamDef 
       .applyView((doc) =>
         chosen.startsWith(BANK) ? ops.setWavetable(doc, module.id, chosen.slice(BANK.length)) : ops.setParam(doc, module.id, param.id, Number(chosen)),
       );
-  const slots = (param.order ?? param.options!.map((_, i) => i)).map((i) => {
-    const option = param.options![i];
-    return (
-      offered(i) && (
-        <option key={option} value={i}>
-          {text(option, i)}
-        </option>
-      )
-    );
-  });
+  const slots: MenuOption[] = (param.order ?? param.options!.map((_, i) => i))
+    .filter(offered)
+    .map((i) => ({ value: String(i), label: text(param.options![i], i) }));
+  const groups = scans ? wavetableGroups() : [];
+  const items: MenuItem[] = scans
+    ? [
+        { heading: "In this patch" },
+        ...slots,
+        { heading: "Wavetables" },
+        ...groups.map(({ group, banks }) => ({ label: group, options: banks.map((bank) => ({ value: BANK + bank.id, label: bank.name })) })),
+      ]
+    : slots;
+  // A Wavetable oscillator's arrows go through every sound once: the sound files of the
+  // patch it can read, then every wavetable, from the one its slot holds.
+  const held = scans ? samples?.[value] : undefined;
+  const order = scans
+    ? [...slots.filter((o) => samples?.[Number(o.value)]?.kind === "file").map((o) => o.value), ...groups.flatMap(({ banks }) => banks.map((bank) => BANK + bank.id))]
+    : undefined;
   return (
     <div className="inspector-param inspector-choice">
       <label htmlFor={id}>{param.label}</label>
-      <select id={id} value={value} onChange={(e) => choose(e.target.value)}>
-        {scans ? <optgroup label="In this patch">{slots}</optgroup> : slots}
-        {scans &&
-          wavetableGroups().map(({ group, banks }) => (
-            <optgroup key={group} label={group}>
-              {banks.map((bank) => (
-                <option key={bank.id} value={BANK + bank.id}>
-                  {bank.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-      </select>
+      <Select
+        id={id}
+        value={String(value)}
+        items={items}
+        onChange={choose}
+        order={order}
+        from={held?.kind === "wavetable" ? BANK + held.bank : undefined}
+      />
     </div>
   );
 }
@@ -245,10 +251,15 @@ function VoiceSettings() {
       <h3>Voices</h3>
       <div className="inspector-param inspector-choice">
         <label htmlFor="voice-mode">Mode</label>
-        <select id="voice-mode" value={voicing.mode} onChange={(e) => set({ mode: e.target.value as Voicing["mode"] })}>
-          <option value="poly">Poly</option>
-          <option value="mono">Mono</option>
-        </select>
+        <Select
+          id="voice-mode"
+          value={voicing.mode}
+          items={[
+            { value: "poly", label: "Poly" },
+            { value: "mono", label: "Mono" },
+          ]}
+          onChange={(mode) => set({ mode: mode as Voicing["mode"] })}
+        />
       </div>
       {!mono && (
         <label className="inspector-field">
@@ -266,13 +277,12 @@ function VoiceSettings() {
         <>
           <div className="inspector-param inspector-choice">
             <label htmlFor="voice-priority">Priority</label>
-            <select id="voice-priority" value={voicing.priority} onChange={(e) => set({ priority: e.target.value as NotePriority })}>
-              {PRIORITIES.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
+            <Select
+              id="voice-priority"
+              value={voicing.priority}
+              items={PRIORITIES.map(([value, text]) => ({ value, label: text }))}
+              onChange={(priority) => set({ priority: priority as NotePriority })}
+            />
           </div>
           <label className="inspector-check" title="A key played while another is held changes the pitch without starting the note again">
             <input type="checkbox" checked={voicing.legato} onChange={(e) => set({ legato: e.target.checked })} />
@@ -335,10 +345,15 @@ function ChannelSettings() {
         title="Stereo: what a Reverb, Chorus, Room, Hall, Grains or Audio In feeds runs twice, left and right. Mono: only their left goes on."
       >
         <label htmlFor="patch-channels">Channels</label>
-        <select id="patch-channels" value={stereo ? "stereo" : "mono"} onChange={(e) => apply((doc) => ops.setStereo(doc, e.target.value === "stereo"))}>
-          <option value="mono">Mono</option>
-          <option value="stereo">Stereo</option>
-        </select>
+        <Select
+          id="patch-channels"
+          value={stereo ? "stereo" : "mono"}
+          items={[
+            { value: "mono", label: "Mono" },
+            { value: "stereo", label: "Stereo" },
+          ]}
+          onChange={(channels) => apply((doc) => ops.setStereo(doc, channels === "stereo"))}
+        />
       </div>
     </section>
   );

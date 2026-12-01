@@ -1,0 +1,161 @@
+/*
+ * A dropdown with a step either side: back, what is chosen (which opens the list), forward.
+ * One strip, its parts sharing their edges. The knob page selector is the same strip, with
+ * the page's name in the middle.
+ */
+.select {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.select:focus-within {
+  border-color: var(--accent);
+}
+
+.select-step {
+  flex: none;
+  width: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-raised);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.select-step:hover:not(:disabled) {
+  background: #383c42;
+}
+
+.select-step:disabled {
+  color: var(--text-dim);
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* What is chosen: its name, and the caret that says it opens a list. */
+.select-button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.select-button:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.select-button > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The parts share their edges: a line between each and the one before it. */
+.select > * + * {
+  border-left: 1px solid var(--line-strong);
+}
+
+.caret {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/*
+ * The list, over everything (it is put at the end of the page, out of the panes that would
+ * clip it), below its strip or above it, scrolling when it is long. A group opens a second
+ * list beside its row.
+ */
+.menu {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  min-width: 140px;
+  max-width: 320px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px 0 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Where the pointer or the keys are. */
+.menu-row-active {
+  background: #383c42;
+}
+
+/* What is chosen, and the group it is in. */
+.menu-row-current {
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--accent);
+}
+
+.menu-row-disabled {
+  color: var(--text-dim);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-note {
+  color: var(--text-dim);
+}
+
+.menu-heading {
+  padding: 6px 12px 2px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.menu-heading:first-child {
+  padding-top: 2px;
+}

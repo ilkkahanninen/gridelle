@@ -8,60 +8,16 @@
 }
 
 /*
- * From page to page: back, the page's name, the list of all eight, forward. One strip,
- * its parts sharing their edges, with the page's colour down its left side.
+ * From page to page: back, the page's name, the list of all eight, forward: the strip of a
+ * dropdown (`.select`, controls/Select.css), a little taller, with the name in the middle
+ * and the page's colour down its left side.
  */
-.pages-nav {
-  display: flex;
-  align-items: stretch;
+.select.pages-nav {
   height: 28px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  overflow: hidden;
 }
 
-.pages-nav > * + * {
-  border-left: 1px solid var(--line-strong);
-}
-
-.pages-nav:focus-within {
-  border-color: var(--accent);
-}
-
-.pages-step,
-.pages-pick {
-  flex: none;
+.pages-nav .select-step {
   width: 26px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: var(--surface-raised);
-  color: var(--text);
-  cursor: pointer;
-}
-
-.pages-step:hover:not(:disabled),
-.pages-pick:hover {
-  background: #383c42;
-}
-
-.pages-step:disabled {
-  color: var(--text-dim);
-  opacity: 0.45;
-  cursor: default;
-}
-
-.pages-caret {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
 }
 
 .pages-nav input {
@@ -83,20 +39,6 @@
 
 .pages-nav input::placeholder {
   font-weight: 500;
-}
-
-/* The list of pages is the system's: a select that fills its button and shows nothing of its own. */
-.pages-pick {
-  position: relative;
-}
-
-.pages-pick select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
 }
 
 .pages-knobs {

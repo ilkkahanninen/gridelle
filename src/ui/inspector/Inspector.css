@@ -123,14 +123,6 @@
   user-select: text;
 }
 
-.inspector-choice select {
-  min-width: 0;
-  padding: 3px 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  font: inherit;
-}
 
 .inspector-field {
   display: grid;

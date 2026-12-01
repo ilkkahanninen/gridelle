@@ -16,6 +16,8 @@ import {
   type TableSource,
 } from "../../state/sounds";
 import { useEditor } from "../../state/store";
+import { Select } from "../controls/Select";
+import type { MenuItem } from "../controls/menuModel";
 import "./SamplesPane.css";
 
 /** A length in seconds, as short as it reads well: "0.25 s", "1.2 s", "12 s". */
@@ -122,44 +124,32 @@ function CycleSetting({ slot, sample }: { slot: number; sample: Extract<SampleSl
   const table = useTable(tableSource(sample)!);
   const found = table?.kind === "ready" ? table.info : null;
   return (
-    <label className="sample-length sample-cycle">
+    <div className="sample-length sample-cycle">
       <span>{found ? `As a wavetable: ${found.frames} ${found.frames === 1 ? "cycle" : "cycles"} of` : "As a wavetable, in cycles of"}</span>
-      <select
-        value={sample.cycle ?? 0}
-        aria-label={`Length of a cycle of sample ${sampleLetter(slot)}, in samples`}
+      <Select
+        value={String(sample.cycle ?? 0)}
+        items={[{ value: "0", label: found ? `${found.cycle} (its own)` : "its own" }, ...CYCLES.map((cycle) => ({ value: String(cycle), label: String(cycle) }))]}
+        label={`Length of a cycle of sample ${sampleLetter(slot)}, in samples`}
         title="How many samples one cycle of the sound is. Its own: what the file says, or a guess from its length."
-        onChange={(e) => setSample(slot, { ...sample, cycle: Number(e.target.value) || undefined })}
-      >
-        <option value={0}>{found ? `${found.cycle} (its own)` : "its own"}</option>
-        {CYCLES.map((cycle) => (
-          <option key={cycle} value={cycle}>
-            {cycle}
-          </option>
-        ))}
-      </select>
-    </label>
+        onChange={(cycle) => setSample(slot, { ...sample, cycle: Number(cycle) || undefined })}
+      />
+    </div>
   );
 }
 
 /** One of the editor's own wavetables in a slot: which, with the others to choose from. */
 function BankSetting({ slot, bank }: { slot: number; bank: string }) {
   const frames = wavetableBank(bank)?.frames;
+  // Its group a submenu; one this editor does not have is listed first, as it is.
+  const items: MenuItem[] = [
+    ...(wavetableBank(bank) ? [] : [{ value: bank, label: bankName(bank) }]),
+    ...wavetableGroups().map(({ group, banks }) => ({ label: group, options: banks.map((b) => ({ value: b.id, label: b.name })) })),
+  ];
   return (
-    <label className="sample-length sample-bank">
-      <select value={bank} aria-label={`Wavetable of sample ${sampleLetter(slot)}`} onChange={(e) => setSample(slot, { kind: "wavetable", bank: e.target.value })}>
-        {!wavetableBank(bank) && <option value={bank}>{bankName(bank)}</option>}
-        {wavetableGroups().map(({ group, banks }) => (
-          <optgroup key={group} label={group}>
-            {banks.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+    <div className="sample-length sample-bank">
+      <Select value={bank} items={items} label={`Wavetable of sample ${sampleLetter(slot)}`} onChange={(chosen) => setSample(slot, { kind: "wavetable", bank: chosen })} />
       {frames !== undefined && <span>{frames} cycles</span>}
-    </label>
+    </div>
   );
 }
 

@@ -152,17 +152,12 @@
   vector-effect: non-scaling-stroke;
 }
 
-.sample-length select {
-  min-width: 0;
-  padding: 1px 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--chrome);
+.sample-length .select {
+  min-width: 110px;
   color: var(--text);
-  font: inherit;
 }
 
-.sample-bank select {
+.sample-bank .select {
   flex: 1;
 }
 
