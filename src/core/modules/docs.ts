@@ -82,6 +82,7 @@ export const MODULE_DOCS: Record<string, string> = {
   // Delay & FX
   "fx-delay": "Repeats the sound after a time.",
   "fx-reverb": "The sound of a space, in stereo.",
+  "fx-shimmer": "A reverb whose tail climbs by an interval as it rings.",
   "fx-chorus": "Thickens a sound with two drifting copies.",
   "fx-phaser": "Sweeps notches up and down the sound.",
   "fx-cavern": "Pd's oldest reverb: a long, echoing tail.",

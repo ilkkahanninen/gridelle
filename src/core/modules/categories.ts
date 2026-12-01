@@ -47,7 +47,7 @@ export const BROWSER_ORDER: readonly string[] = [
   // Distortion
   "shaper-soft", "shaper-hard", "shaper-fold", "shaper-cheby", "shaper-rectify", "shaper-crush",
   // Effects
-  "fx-delay", "fx-reverb", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
+  "fx-delay", "fx-reverb", "fx-shimmer", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
   // Level & Mix
   "amp", "attenuator", "mixer", "pan", "stereo-split", "stereo-join", "ms-join", "compressor", "limiter",
   // Math

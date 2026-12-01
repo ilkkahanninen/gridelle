@@ -1058,6 +1058,23 @@ const DEFS: ModuleDef[] = [
     ],
     stereoOutputs,
   ),
+  // The Reverb with a pitch shifter in its loop: what rings is shifted by Shift and goes round
+  // again, so each pass climbs (or falls) by Shift and fades as it goes. Shimmer is how much
+  // comes back; at any setting less comes back than went in, and a tanh holds it, so it
+  // never runs away.
+  effect(
+    "fx-shimmer",
+    "Shimmer",
+    [
+      level("size", "Size", 1, 0.5),
+      { id: "decay", label: "Decay", min: 0.1, max: 20, default: 4, curve: "exp", unit: "s" },
+      { ...level("damp", "Damping", 1, 0.4), short: "Damp" },
+      level("shimmer", "Shimmer", 1, 0.6),
+      { id: "shift", label: "Shift", min: -24, max: 24, default: 12, curve: "lin", unit: "st", step: 1 },
+      level("mix", "Mix", 1, 0.4),
+    ],
+    stereoOutputs,
+  ),
   // Two taps of a short delay, swept by its own LFO a quarter cycle apart. With Depth low
   // and Feedback up it is a flanger.
   effect(

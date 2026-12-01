@@ -661,6 +661,20 @@
     "args": ""
   },
   {
+    "type": "fx-shimmer",
+    "pd": "ge-fx-shimmer",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
     "type": "fx-chorus",
     "pd": "ge-fx-chorus",
     "inlets": [

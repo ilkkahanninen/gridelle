@@ -44,6 +44,8 @@ export const GLYPHS: Record<string, string> = {
   "filter-allpass": "M2 7H26 M2 17C9 17 12 16 14 14S19 11 26 11",
   "fx-delay": "M4 17V3 M10 17V7 M16 17V10 M22 17V13",
   "fx-reverb": "M3 17V3C8 4 14 10 25 17Z",
+  // A tail with a rising sparkle over it.
+  "fx-shimmer": "M3 17V7C9 8 15 12 25 17Z M14 7L18 4L22 6L26 2",
   "fx-chorus": "M2 8C6 2 10 2 14 8S22 14 26 8 M2 13C6 7 10 7 14 13S22 19 26 13",
   "fx-phaser": "M2 5H5Q8 5 9 16Q10 5 13 5H15Q18 5 19 16Q20 5 23 5H26",
   "filter-ladder": "M2 8H11Q14 8 15 3L18 17H26",

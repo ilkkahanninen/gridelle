@@ -63,6 +63,7 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   "shaper-crush": "lofi decimate",
   "fx-delay": "echo",
   "fx-reverb": "space",
+  "fx-shimmer": "reverb octave pitch shifter",
   "fx-chorus": "ensemble",
   "fx-cavern": "reverb",
   "fx-room": "reverb",

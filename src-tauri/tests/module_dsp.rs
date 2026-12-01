@@ -72,6 +72,7 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         // The key to track first, Tracking's input last.
         "ge-filter-lp" | "ge-filter-hp" | "ge-filter-bp" | "ge-filter-notch" | "ge-filter-allpass" => &[Pitch, Main, Setting, Mod, Setting, Setting],
         "ge-fx-delay" | "ge-fx-chorus" | "ge-fx-phaser" | "ge-fx-reverb" | "ge-fx-room" | "ge-fx-hall" => &[Main, Setting, Setting, Setting, Setting],
+        "ge-fx-shimmer" => &[Main, Setting, Setting, Setting, Setting, Setting, Setting],
         "ge-filter-ladder" | "ge-filter-resonator" => &[Pitch, Main, Setting, Mod, Setting, Setting],
         "ge-filter-soft-lp" | "ge-filter-soft-hp" => &[Pitch, Main, Setting, Mod, Setting],
         "ge-fx-cavern" | "ge-follower" => &[Main, Setting, Setting],
@@ -1993,6 +1994,105 @@ fn reverb(pd: &mut Pd, dir: &Path) {
     });
 }
 
+// --- shimmer -------------------------------------------------------------------------------
+
+/// How much of a signal is within a sixtieth of a tone either side of `hz`: the pitch shifter's
+/// two heads fade in turn, which spreads a shifted sine a few hertz either side of its pitch.
+fn band_at(signal: &[f32], hz: f32) -> f32 {
+    (-6..=6).map(|k| windowed_amplitude_at(signal, hz * (1.0 + k as f32 * 0.005)).powi(2)).sum::<f32>().sqrt()
+}
+
+/// The Shimmer around a 440 Hz sine (`t-amp`) and noise (`t-noise`), set as `settings`.
+fn with_shimmer<T>(pd: &mut Pd, dir: &Path, settings: &[(&str, f32)], measure: impl FnOnce(&mut Pd) -> T) -> T {
+    let boxes = ["noise~", "r t-noise", "*~ 0", "osc~ 440", "r t-amp", "*~ 0", "+~"];
+    let connections = [[0, 0, 2, 0], [1, 0, 2, 1], [3, 0, 5, 0], [4, 0, 5, 1], [2, 0, 6, 0], [5, 0, 6, 1]];
+    with_module(pd, dir, "ge-fx-shimmer", &boxes, &connections, [Some(6), None, None], both_outlets, |pd| {
+        set(pd, settings);
+        render(pd, 0.3);
+        measure(pd)
+    })
+}
+
+/// Half a second of the sine at 0.5, then the tail from 0.3 s to 1.3 s after it.
+fn shimmer_tail(pd: &mut Pd) -> Vec<f32> {
+    pd.send_float("t-amp", 0.5);
+    render(pd, 0.5);
+    pd.send_float("t-amp", 0.0);
+    render(pd, 0.3);
+    render(pd, 1.0).0
+}
+
+fn shimmer(pd: &mut Pd, dir: &Path) {
+    let room = [("size", 0.5), ("decay", 4.0), ("damp", 0.4), ("mix", 1.0)];
+    fn with<'a>(room: &[(&'a str, f32)], extra: &[(&'a str, f32)]) -> Vec<(&'a str, f32)> {
+        [room, extra].concat()
+    }
+
+    // Without Shimmer it is the Reverb: silent at rest, its tail falling 30 dB in half its
+    // Decay, and nothing in it the sine did not have.
+    let (silent, fall, alone) = with_shimmer(pd, dir, &with(&room, &[("shimmer", 0.0), ("shift", 12.0), ("decay", 1.0), ("damp", 0.0)]), |pd| {
+        let silent = peak(&render(pd, 0.3).0);
+        pd.send_float("t-noise", 0.5);
+        render(pd, 1.5);
+        pd.send_float("t-noise", 0.0);
+        let tail = render(pd, 1.5).0;
+        let fall = db(rms_between(&tail, 100.0, 200.0) / rms_between(&tail, 600.0, 700.0));
+        render(pd, 3.0);
+        let tail = shimmer_tail(pd);
+        (silent, fall, band_at(&tail, 880.0) / band_at(&tail, 440.0))
+    });
+    assert_eq!(silent, 0.0, "shimmer is silent without input");
+    close(fall, 30.0, 6.0, "shimmer at Shimmer 0 falls 30 dB in half its Decay, as the Reverb");
+    assert!(alone < 0.03, "at Shimmer 0 no octave comes into the tail of a 440 Hz sine, {alone} of it");
+
+    // Each pass comes back Shift higher (or lower): the tail of a 440 Hz sine has its
+    // octave, its octave below or its fifth, as loud as what is left of the sine or nearly.
+    for (shift, hz, least) in [(12.0, 880.0, 0.7), (-12.0, 220.0, 0.7), (7.0, 659.26, 0.35)] {
+        let tail = with_shimmer(pd, dir, &with(&room, &[("shimmer", 0.6), ("shift", shift)]), shimmer_tail);
+        let ratio = band_at(&tail, hz) / band_at(&tail, 440.0);
+        assert!(ratio > least, "shimmer at Shift {shift} puts {hz} Hz in the tail, {ratio} of the 440 Hz left");
+        println!("ge-fx-shimmer: Shift {shift}: {hz} Hz in the tail at {ratio:.2} of the 440 Hz left");
+    }
+
+    // At its most (Size 1, Decay 20 s, no Damping, Shimmer 1) nothing runs away: noise for 3 s
+    // stays in bounds, and the tail dies away, climbing out through the darkening at every
+    // pass; with no Shift it cannot climb, and holds at the ceiling instead of growing.
+    let most = [("size", 1.0), ("decay", 20.0), ("damp", 0.0), ("shimmer", 1.0), ("mix", 1.0)];
+    for shift in [24.0, 12.0, 1.0, 0.0, -1.0, -24.0] {
+        let (loud, start, end) = with_shimmer(pd, dir, &[&most[..], &[("shift", shift)]].concat(), |pd| {
+            pd.send_float("t-noise", 0.5);
+            let during = render(pd, 3.0).0;
+            pd.send_float("t-noise", 0.0);
+            let tail = render(pd, 30.0).0;
+            (peak(&during).max(peak(&tail)), rms_between(&tail, 1000.0, 2000.0), rms_between(&tail, 29000.0, 30000.0))
+        });
+        assert!(loud < 5.0, "shimmer at its most, Shift {shift}, stays bounded, peak {loud}");
+        if shift == 0.0 {
+            assert!(end < 1.2 && end < start * 1.2, "shimmer with no Shift holds at its ceiling, {start} then {end}");
+        } else {
+            let fall = db(start / end);
+            assert!(fall > 30.0, "shimmer at its most, Shift {shift}, dies away: {fall} dB in 28 s");
+        }
+        println!("ge-fx-shimmer: at its most with Shift {shift}: peak {loud:.2}, tail {start:.3} then {end:.6}");
+    }
+
+    // A minute of noise at its most does not build up.
+    let levels = with_shimmer(pd, dir, &[&most[..], &[("shift", 12.0)]].concat(), |pd| {
+        pd.send_float("t-noise", 0.5);
+        (0..6).map(|_| rms(&render(pd, 10.0).0)).collect::<Vec<f32>>()
+    });
+    assert!(levels.iter().all(|level| *level < levels[0] * 1.3), "shimmer driven for a minute stays level, {levels:?}");
+
+    // Dry only: the input, untouched.
+    with_shaper(pd, dir, "ge-fx-shimmer", |pd| {
+        set(pd, &[("size", 0.5), ("decay", 1.0), ("damp", 0.3), ("shimmer", 0.6), ("shift", 12.0), ("mix", 0.0)]);
+        pd.send_float("t-amp", 0.8);
+        let (out, input) = settled(pd, 0.2);
+        let apart = out.iter().zip(&input).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(apart < 0.0001, "shimmer at Mix 0 is its input, off by {apart}");
+    });
+}
+
 // --- keyboard tracking ---------------------------------------------------------------------
 
 /// What a filter lets through of a 1500 Hz sine, from the start of a patch of its own (so that
@@ -3249,6 +3349,9 @@ fn with_setting(pd: &mut Pd, dir: &Path, name: &str, inlet: usize, receiver: &st
             set(pd, &[("time", 80.0), ("feedback", 0.3), ("tone", 5000.0), ("mix", 0.5), ("rate", 1.0)]);
             set(pd, &[("depth", 0.5), ("size", 0.5), ("decay", 0.5), ("damp", 0.3)]);
         }
+        if name == "ge-fx-shimmer" {
+            set(pd, &[("shimmer", 0.6), ("shift", 12.0)]);
+        }
         if ["ge-fx-cavern", "ge-fx-room", "ge-fx-hall"].contains(&name) {
             set(pd, &[("decay", 3.0), ("tone", 3000.0)]);
         }
@@ -3362,6 +3465,12 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-fx-reverb", 2, "decay", 2.0, 0.25),
         ("ge-fx-reverb", 3, "damp", 0.8, 0.5),
         ("ge-fx-reverb", 4, "mix", 0.8, 0.5),
+        ("ge-fx-shimmer", 1, "size", 0.8, 0.5),
+        ("ge-fx-shimmer", 2, "decay", 2.0, 0.25),
+        ("ge-fx-shimmer", 3, "damp", 0.8, 0.5),
+        ("ge-fx-shimmer", 4, "shimmer", 0.8, 0.5),
+        ("ge-fx-shimmer", 5, "shift", 12.0, 0.5),
+        ("ge-fx-shimmer", 6, "mix", 0.8, 0.5),
         ("ge-eq", 1, "low", 12.0, 0.5),
         ("ge-crossover", 1, "cutoff", 800.0, 0.5),
         ("ge-crossover-3", 1, "lower", 400.0, 0.5),
@@ -3511,6 +3620,7 @@ fn modules_do_what_they_are_designed_to() {
     chorus(&mut pd, &dir);
     phaser(&mut pd, &dir);
     reverb(&mut pd, &dir);
+    shimmer(&mut pd, &dir);
     soft_filters(&mut pd, &dir);
     key_tracking(&mut pd, &dir);
     ladder(&mut pd, &dir);
