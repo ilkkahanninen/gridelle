@@ -53,7 +53,14 @@ fn build_libpd() {
         .define("HAVE_UNISTD_H", None)
         // Pd is single precision on the Organelle; keep the preview the same.
         .define("PD_FLOATSIZE", "32")
-        .flag_if_supported("-fno-strict-aliasing");
+        .flag_if_supported("-fno-strict-aliasing")
+        // Locals without an initializer start at 0. Pd 0.54's `class_addcreator` passes all
+        // six entries of its argument-type array on, the ones after the list's 0 never set:
+        // passing them is undefined, and an optimizing clang (which marks arguments
+        // `noundef`) took that to mean the loop always fills them, read past the list's end
+        // and printed "class f: sorry: only 5 creation args allowed" for some forty classes
+        // at startup, in release builds only.
+        .flag_if_supported("-ftrivial-auto-var-init=zero");
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     match target_os.as_str() {

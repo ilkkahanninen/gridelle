@@ -100,8 +100,11 @@ fn golden_patches_play_in_pd() {
         .iter()
         .map(|name| pd.bind(name))
         .collect();
-    // Drop Pd's startup banner so that anything printed later is the patch's doing.
-    events.try_iter().for_each(drop);
+    // Pd's startup banner, which must hold no error, so that anything printed later is the
+    // patch's doing. (Built with optimization, Pd 0.54 once printed forty at startup: see
+    // `-ftrivial-auto-var-init` in build.rs. `cargo test --release` checks that build.)
+    let startup: Vec<String> = events.try_iter().filter_map(|e| if let PdEvent::Print(text) = e { Some(text) } else { None }).collect();
+    assert!(!startup.iter().any(|text| text.contains("error")), "Pd printed errors as it started: {}", startup.concat());
 
     for name in &names {
         let host = pd.open(&repo().join("pd-lib/host.pd")).unwrap();
