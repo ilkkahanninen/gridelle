@@ -1,7 +1,9 @@
+/* Darker than the rest of the chrome, so the cards stand out; its fields darker again. */
 .palette {
+  --palette-well: #141518;
   display: flex;
   min-width: 0;
-  background: var(--chrome);
+  background: #1c1e21;
 }
 
 /* The search field, left of the kinds. */
@@ -18,7 +20,7 @@
   padding: 4px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--palette-well);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -71,7 +73,7 @@
 }
 
 .palette-category-selected {
-  background: var(--surface);
+  background: var(--palette-well);
   color: var(--text);
 }
 
@@ -135,9 +137,12 @@
   place-items: center;
   padding-top: 3px;
   border-radius: 4px;
-  background: var(--tile);
+  /* Tinted with the module's colour and darkening towards the bottom, as its tile is. */
+  --card-tint: color-mix(in srgb, var(--category) 12%, var(--tile));
+  background: linear-gradient(to bottom, var(--card-tint), color-mix(in srgb, var(--card-tint) 80%, black));
   box-shadow:
     inset 0 3px 0 var(--category),
+    var(--emboss),
     0 0 0 1px var(--line);
   color: var(--category);
 }

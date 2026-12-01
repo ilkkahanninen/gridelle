@@ -1,17 +1,34 @@
 :root {
-  /* Surfaces: the grid is the lightest dark, chrome sits below it, tiles are the darkest. */
-  --canvas: #34373c;
+  /* Surfaces: the grid is almost black, under the chrome; tiles sit a step lighter on it. */
+  --canvas: #141518;
   --canvas-line: rgb(255 255 255 / 0.05);
   --chrome: #26282c;
   --surface: #1f2124;
   --surface-raised: #2d3035;
-  --tile: #1c1e21;
+  /* Under each tile's tint of its module's colour (`--tile-tint` in canvas.css). */
+  --tile: #121316;
   --line: #17181a;
   --line-strong: #4a4e55;
   --text: #ebe7dd;
   --text-dim: #a09f9a;
-  /* Maple, after the Organelle's wooden keys: selection, focus and the primary action. */
-  --accent: #e3b46c;
+  /*
+   * Teal: selection, focus and what is in hand. The deep teal #036564 fills the primary
+   * action, under light text; on lines and text it would be too dark to see, so they take
+   * the same hue lightened (OKLCH 0.66, 4:1 on the grid), darker than the mod cables' green.
+   */
+  --accent: #31a5a4;
+  --accent-fill: #036564;
+  /*
+   * A module's gentle relief, between its colour strip and its outline: light along the top
+   * (just under the strip) and the left, shade along the right and the bottom, and a soft
+   * shadow under it. Tiles and the module browser's cards both have it.
+   */
+  --emboss:
+    inset 0 4px 0 rgb(255 255 255 / 0.07),
+    inset 1px 0 0 rgb(255 255 255 / 0.04),
+    inset -1px 0 0 rgb(0 0 0 / 0.22),
+    inset 0 -1px 0 rgb(0 0 0 / 0.32),
+    0 2px 4px rgb(0 0 0 / 0.35);
   --danger: #ff7a66;
 
   /* What a cable carries. */
@@ -218,14 +235,14 @@ input {
 
 
 .button-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #201a0f;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--text);
   font-weight: 600;
 }
 
 .button-primary:hover:not(:disabled) {
-  background: #efc583;
+  background: #047878;
 }
 
 .button-danger {

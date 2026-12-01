@@ -56,9 +56,9 @@
 }
 
 .inspector-bypass-on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #201a0f;
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--text);
 }
 
 .inspector h2 {

@@ -23,8 +23,9 @@
   stroke-linecap: round;
 }
 
+/* A knob on a tile takes the tile's tint (`--knob-face`, `--knob-line`, set by the tile). */
 .knob-track {
-  stroke: var(--line-strong);
+  stroke: var(--knob-line, var(--line-strong));
 }
 
 .knob-value {
@@ -32,8 +33,8 @@
 }
 
 .knob-cap {
-  fill: var(--surface-raised);
-  stroke: var(--line-strong);
+  fill: var(--knob-face, var(--surface-raised));
+  stroke: var(--knob-line, var(--line-strong));
   stroke-width: 1;
 }
 
