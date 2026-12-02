@@ -1158,8 +1158,10 @@ const DEFS: ModuleDef[] = [
   // Lets through the first of every Divide gates.
   {
     // Lets a cable loop back upstream: what comes in at In goes out of Out a block later (64
-    // samples), times Level and held within +-2 by a soft limit, so a loop that would grow
-    // saturates. Two boxes in Pd, so that Pd does not take the loop through it for one.
+    // samples), times Level, without what is near 0 Hz, turned down while what arrives is
+    // louder than a ceiling, and held within +-2: a loop over unity holds as a sound instead of
+    // running away or sticking to a rail. Two boxes in Pd, so that Pd does not take the loop
+    // through it for one.
     type: "feedback",
     name: "Feedback",
     category: "utility",

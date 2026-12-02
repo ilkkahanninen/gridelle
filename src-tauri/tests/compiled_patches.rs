@@ -237,6 +237,36 @@ fn golden_patches_play_in_pd() {
             assert!(level > top * 0.98, "{name}: the chord is up against the Ceiling, peak {level}");
             println!("{name}: a chord peaks at {level:.4}, the limiter's Ceiling being {top:.4}");
         }
+        if name == "shimmer-loop" {
+            // Turned well past unity (the Feedback's Level and the Mixer's return at 1, the
+            // Reverb at its longest), the loop swells and then holds, as a sound: it does not
+            // creep to a rail and stay there (a speaker held still), on either side.
+            for (recv, value) in [("ge9-level", 1.0), ("ge4-level2", 1.0), ("ge5-decay", 40.0)] {
+                pd.send_list(recv, &[Atom::Float(value)]);
+            }
+            for pitch in [48.0, 55.0, 60.0] {
+                pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(100.0)]);
+            }
+            render(&mut pd, 2.0);
+            for pitch in [48.0, 55.0, 60.0] {
+                pd.send_list("notes", &[Atom::Float(pitch), Atom::Float(0.0)]);
+            }
+            render(&mut pd, 10.0);
+            let held = render(&mut pd, 2.0);
+            for (side, what) in [(0, "left"), (1, "right")] {
+                let samples: Vec<f32> = held.iter().skip(side).step_by(2).copied().collect();
+                let dc = samples.iter().sum::<f32>() / samples.len() as f32;
+                let level = rms(&samples);
+                println!("{name} past unity, {what}: rms {level:.4}, dc {dc:+.4}, peak {:.3}", peak(&samples));
+                assert!(dc.abs() < 0.02, "{name} past unity: the {what} side keeps off a rail, dc {dc}");
+                assert!(level > 0.01 && level < 0.7, "{name} past unity: the {what} side holds as a sound, rms {level}");
+            }
+            for (recv, value) in [("ge9-level", 0.4), ("ge4-level2", 1.0), ("ge5-decay", 0.8)] {
+                pd.send_list(recv, &[Atom::Float(value)]);
+            }
+            let after = render(&mut pd, 4.0);
+            assert!(peak(&after[after.len() - 4096..]) < 1e-3, "{name}: turned back down, it dies away");
+        }
         if name == "arpeggio" {
             // A chord held: the Arpeggiator plays its keys up over two octaves, a sixteenth
             // (5512.5 samples) each from the moment the keys go down, and the saw plays each

@@ -2046,44 +2046,69 @@ fn pitch_shift(pd: &mut Pd, dir: &Path) {
     });
 }
 
-/// A loop through a Feedback: a click (`t-click`, a one-sample `vline~` pulse of that height)
-/// plus what comes back out of `ge-feedback-out` times `gain` goes into `ge-feedback`. The
-/// left channel is what comes out.
-fn feedback_loop(pd: &mut Pd, dir: &Path, gain: f32, click: f32, seconds: f32) -> Vec<f32> {
-    let boxes = ["r t-click", "vline~", "+~"];
+/// A loop through a Feedback: what `t-in` sets (a `vline~`: a one-sample click, or a step)
+/// plus what comes back out of `ge-feedback-out` through the boxes `way` (in a row) goes into
+/// `ge-feedback`. The left channel is what comes out. `feed` sends to the `vline~` once the
+/// patch has settled.
+fn feedback_loop(pd: &mut Pd, dir: &Path, way: &[&'static str], seconds: f32, feed: impl FnOnce(&mut Pd)) -> Vec<f32> {
+    let boxes = ["r t-in", "vline~", "+~"];
     let connections = [[0, 0, 1, 0], [1, 0, 2, 0]];
-    let gain = format!("*~ {gain}");
-    let gain: &'static str = Box::leak(gain.into_boxed_str());
-    with_module(pd, dir, "ge-feedback", &boxes, &connections, [Some(2), None, None], |m| {
-        (vec!["ge-feedback-out t1", gain, "dac~ 1"], vec![[m + 1, 0, m + 2, 0], [m + 2, 0, 2, 1], [m + 1, 0, m + 3, 0]])
+    let way = way.to_vec();
+    with_module(pd, dir, "ge-feedback", &boxes, &connections, [Some(2), None, None], move |m| {
+        let mut boxes = vec!["ge-feedback-out t1", "dac~ 1"];
+        let mut wires = vec![[m + 1, 0, m + 2, 0]];
+        let mut last = m + 1;
+        for (i, b) in way.iter().enumerate() {
+            boxes.push(b);
+            wires.push([last, 0, m + 3 + i, 0]);
+            last = m + 3 + i;
+        }
+        wires.push([last, 0, 2, 1]);
+        (boxes, wires)
     }, |pd| {
         set(pd, &[("level", 1.0)]);
         render(pd, 0.1);
-        // Up now, and down again a sample later.
-        pd.send_list("t-click", &[gridelle_lib::engine::pd::Atom::Float(click)]);
-        pd.send_list("t-click", &[gridelle_lib::engine::pd::Atom::Float(0.0), gridelle_lib::engine::pd::Atom::Float(0.0), gridelle_lib::engine::pd::Atom::Float(1000.0 / SAMPLE_RATE)]);
+        feed(pd);
         render(pd, seconds).0
     })
 }
 
 fn feedback(pd: &mut Pd, dir: &Path) {
+    use gridelle_lib::engine::pd::Atom::Float;
+    // Up to `height` now, and down again a sample later.
+    let click = |height: f32| move |pd: &mut Pd| {
+        pd.send_list("t-in", &[Float(height)]);
+        pd.send_list("t-in", &[Float(0.0), Float(0.0), Float(1000.0 / SAMPLE_RATE)]);
+    };
     // Pd takes the loop (it would print "DSP loop detected" and run none of it otherwise), and
-    // the click comes back a block later, every time halved.
-    let out = feedback_loop(pd, dir, 0.5, 0.1, 0.1);
-    let first = out.iter().position(|s| s.abs() > 1e-4).expect("the click comes out");
+    // the click comes back a block later, every time halved: what is near 0 Hz is taken out
+    // at every pass, which leaves a faint tail behind each.
+    let out = feedback_loop(pd, dir, &["*~ 0.5"], 0.1, click(0.1));
+    let first = out.iter().position(|s| s.abs() > 1e-3).expect("the click comes out");
     for pass in 1..5 {
         let at = first + pass * 64;
         let expected = out[first] * 0.5f32.powi(pass as i32);
-        assert!((out[at] - expected).abs() < expected * 0.01, "pass {pass} of the click is a block later, halved: {} at {at}, wanted {expected}", out[at]);
-        assert!(out[at - 1].abs() < 1e-6 && out[at + 1].abs() < 1e-6, "and nothing between the passes");
+        // Each within a percent, give or take the tails of the passes before (0.3 % of the click).
+        assert!((out[at] - expected).abs() < expected * 0.01 + 3e-4, "pass {pass} of the click is a block later, halved: {} at {at}, wanted {expected}", out[at]);
+        assert!(out[at - 1].abs() < 3e-3 * 0.1 && out[at + 1].abs() < 3e-3 * 0.1, "and nothing between the passes but a faint tail: {} and {} around {}", out[at - 1], out[at + 1], out[at]);
     }
-    // Below a tenth, the soft limit leaves it as it is.
-    assert!((out[first] - 0.1).abs() < 0.0002, "a click of 0.1 comes out at {}", out[first]);
-    // A loop that would grow saturates at 2 instead of running away.
-    let out = feedback_loop(pd, dir, 3.0, 0.1, 1.0);
-    let loud = peak(&out);
-    assert!(loud <= 2.0 && loud > 1.9, "a loop with a gain of 3 holds below 2, at {loud}");
-    println!("ge-feedback: a click comes back every 64 samples; a loop with a gain of 3 holds at {loud:.3}");
+    // Below a tenth, the soft limit and the ceiling leave it as it is.
+    assert!((out[first] - 0.1).abs() < 0.0003, "a click of 0.1 comes out at {}", out[first]);
+    // A loop that would grow holds where what arrives is about the ceiling, instead of running
+    // away or saturating at the limit.
+    let out = feedback_loop(pd, dir, &["*~ 3"], 2.0, click(0.1));
+    let (loud, held) = (peak(&out[44100..]), mean(&out[44100..].iter().map(|s| s.abs()).collect::<Vec<f32>>()));
+    assert!(loud < 2.0 && (0.05..0.5).contains(&held), "a loop with a gain of 3 holds, at a mean of {held}, peak {loud}");
+    // A step into a loop that is over unity at 0 Hz alone (a low-pass at 1 Hz, times 1.5, as a
+    // pitch shift and a long reverb can be) dies away instead of creeping to a rail.
+    let out = feedback_loop(pd, dir, &["lop~ 1", "*~ 1.5"], 3.0, |pd| {
+        pd.send_list("t-in", &[Float(0.1)]);
+        render(pd, 0.5);
+        pd.send_list("t-in", &[Float(0.0)]);
+    });
+    let left = rms_between(&out, 2500.0, 3000.0);
+    assert!(left < 1e-3, "a step goes round no longer than 0 Hz is let, left at {left}");
+    println!("ge-feedback: a click comes back every 64 samples; a loop with a gain of 3 holds at a mean of {held:.3}, peak {loud:.3}; a step dies away to {left:.6}");
 }
 
 // --- keyboard tracking ---------------------------------------------------------------------
