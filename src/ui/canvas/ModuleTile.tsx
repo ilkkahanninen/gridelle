@@ -2,7 +2,7 @@ import { openBlock } from "../../state/blocks";
 import { CommentTile } from "./CommentTile";
 import { memo, useRef, useState } from "react";
 import * as ops from "../../core/model/ops";
-import { KNOBS_PER_PAGE, type ModuleInstance } from "../../core/model/types";
+import { KNOBS_PER_PAGE, SAMPLE_PARAM, sampleLetter, type ModuleInstance } from "../../core/model/types";
 import { formatParam, fromNormalized, parseParam, toNormalized } from "../../core/modules/params";
 import type { ModuleDef, ParamDef, PortDef } from "../../core/modules/types";
 import { assignToArmed } from "../../state/assign";
@@ -264,6 +264,8 @@ export const ModuleTile = memo(function ModuleTile({
   const knobs = def.params.some((p) => !p.entry && !p.options);
   const entry = knobs ? undefined : def.params.find((p) => p.entry);
   const picture = !entry && (!narrow || !(rows && def.inputs[0]?.param));
+  // The sample a sample module (or a Wavetable oscillator) is on, as the Samples pane names it.
+  const sample = def.params.some((p) => p.id === SAMPLE_PARAM) ? sampleLetter(Math.round(ops.paramValue(module, SAMPLE_PARAM))) : null;
 
   return (
     <div
@@ -290,6 +292,11 @@ export const ModuleTile = memo(function ModuleTile({
       <div className="tile-name">
         {!narrow && <Glyph type={def.type} className="tile-glyph-name" />}
         <span>{ops.moduleName(module, def)}</span>
+        {sample && (
+          <span className="tile-sample" aria-label={`Sample ${sample}`}>
+            {sample}
+          </span>
+        )}
       </div>
       {narrow && picture && <Glyph type={def.type} className="tile-glyph-body" />}
       {entry && <span className="tile-value">{shownValue(ops.paramValue(module, entry.id))}</span>}

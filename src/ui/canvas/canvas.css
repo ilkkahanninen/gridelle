@@ -141,6 +141,21 @@
   text-overflow: ellipsis;
 }
 
+/* The sample the module is on, right of its name: its letter, as the Samples pane shows it. */
+.tile-name .tile-sample {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: var(--category);
+  color: var(--tile);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 /* A tile with rows has a header half a cell high: the name sits in the middle of it. */
 .tile-rows .tile-name {
   top: 11px;
