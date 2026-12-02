@@ -81,13 +81,10 @@ export const MODULE_DOCS: Record<string, string> = {
 
   // Delay & FX
   "fx-delay": "Repeats the sound after a time.",
-  "fx-reverb": "The sound of a space, in stereo.",
-  "fx-shimmer": "A reverb whose tail climbs by an interval as it rings.",
+  "fx-reverb": "The sound of a space, in stereo, by one of four algorithms.",
+  "fx-pitch-shift": "Moves a sound up or down by an interval.",
   "fx-chorus": "Thickens a sound with two drifting copies.",
   "fx-phaser": "Sweeps notches up and down the sound.",
-  "fx-cavern": "Pd's oldest reverb: a long, echoing tail.",
-  "fx-room": "Pd's lighter reverb, in stereo.",
-  "fx-hall": "Pd's richest reverb, in stereo.",
 
   // Math
   "math-add": "Adds two signals.",
@@ -114,6 +111,7 @@ export const MODULE_DOCS: Record<string, string> = {
   "logic-not": "On while the input is off.",
   "logic-toggle": "Switches on and off each time its input goes on.",
   "logic-divider": "Lets through one gate in every Divide.",
+  feedback: "Lets a cable loop back upstream, a moment later.",
 
   // Level & Mix
   amp: "Sets the level of a signal.",

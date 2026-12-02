@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { auxOctave, basicSynth, bypass, fixtures, hardSync, macroKnob, sharedFilter } from "../fixtures";
+import { auxOctave, basicSynth, bypass, fixtures, hardSync, macroKnob, sharedFilter, shimmerLoop } from "../fixtures";
 import * as ops from "../model/ops";
 import { DEFAULT_VOICING, DOCUMENT_VERSION, type PatchDocument, type Voicing } from "../model/types";
 import { objectBoxes, objectClasses } from "../pd/inspect";
@@ -1025,6 +1025,25 @@ describe("diagnostics", () => {
     expect(result.diagnostics.map((d) => d.code)).toContain(code);
     expect(result.ok).toBe(false);
     expect(result.files).toEqual({});
+  });
+
+  it("builds a loop through a Feedback as two boxes, and picks a Reverb's abstraction by its algorithm", () => {
+    const result = compile(shimmerLoop, abstractionLibrary);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics.map((d) => d.code)).not.toContain("feedback-loop");
+    const main = result.files["main.pd"];
+    // The Feedback's inlets in one box, its outlet in another, which feeds the Mixer back.
+    // Pd numbers every box, message boxes too, in the order of the file.
+    const records = main.split(/(?<!\\);\n/).filter((r) => /^#X (obj|msg|text)/.test(r));
+    const box = (text: string) => records.findIndex((r) => r.startsWith("#X obj") && r.endsWith(` ${text}`));
+    expect(box("ge-feedback ge9")).toBeGreaterThan(-1);
+    expect(main).toContain(`#X connect ${box("ge-feedback-out ge9")} 0 ${box("ge-mixer ge4")} 1;`);
+    expect(result.files["ge-feedback-out.pd"]).toBeDefined();
+    // Hall is the Reverb's third algorithm; changing it reloads, its Mix does not.
+    expect(box("ge-fx-reverb-hall ge5")).toBeGreaterThan(-1);
+    const set = (params: Record<string, number>) => ({ ...shimmerLoop, modules: shimmerLoop.modules.map((m) => (m.id === "ge5" ? { ...m, params: { ...m.params, ...params } } : m)) });
+    expect(structureKey(set({ algorithm: 1 }))).not.toBe(structureKey(shimmerLoop));
+    expect(structureKey(set({ mix: 0.9 }))).toBe(structureKey(shimmerLoop));
   });
 
   it("reports feedback loops by module name", () => {

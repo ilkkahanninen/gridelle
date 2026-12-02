@@ -44,8 +44,8 @@ export const GLYPHS: Record<string, string> = {
   "filter-allpass": "M2 7H26 M2 17C9 17 12 16 14 14S19 11 26 11",
   "fx-delay": "M4 17V3 M10 17V7 M16 17V10 M22 17V13",
   "fx-reverb": "M3 17V3C8 4 14 10 25 17Z",
-  // A tail with a rising sparkle over it.
-  "fx-shimmer": "M3 17V7C9 8 15 12 25 17Z M14 7L18 4L22 6L26 2",
+  // A note, and the same note higher.
+  "fx-pitch-shift": "M3 16H10 M16 8H23 M10 16L16 8 M20 3L23 8L20 13",
   "fx-chorus": "M2 8C6 2 10 2 14 8S22 14 26 8 M2 13C6 7 10 7 14 13S22 19 26 13",
   "fx-phaser": "M2 5H5Q8 5 9 16Q10 5 13 5H15Q18 5 19 16Q20 5 23 5H26",
   "filter-ladder": "M2 8H11Q14 8 15 3L18 17H26",
@@ -55,9 +55,6 @@ export const GLYPHS: Record<string, string> = {
   eq: "M3 6H7C10 6 10 10 12 10S14 4 15.5 4 17 10 19 10C21 10 21 14 24 14H26",
   crossover: "M2 5H10Q14 5 18 17 M10 17Q14 5 18 5H26",
   "crossover-3": "M2 5H6Q9 5 12 17 M8 17Q11 5 14 5Q17 5 20 17 M16 17Q19 5 22 5H26",
-  "fx-cavern": "M3 17V4L8 17V7L13 17V10L18 17V13L23 17",
-  "fx-room": "M3 17V8C6 9 10 13 15 17Z M19 17H25",
-  "fx-hall": "M3 17V3C10 4 20 11 26 17Z M3 10H12",
   "sample-hold": "M2 14H7V8H12V11H17V5H22V12H26",
   follower: "M2 10L4 6L6 14L8 4L10 15L12 7L14 13L16 9L18 12 M2 5C8 2 14 3 26 14",
   "math-add": "M14 4V16 M8 10H20",
@@ -81,6 +78,8 @@ export const GLYPHS: Record<string, string> = {
   "logic-or": "M5 4C9 8 9 12 5 16C16 16 20 14 23 10C20 6 16 4 5 4Z",
   "logic-not": "M6 4L19 10L6 16Z M22 10A1.5 1.5 0 1 0 22.1 10",
   "logic-toggle": "M2 16H8V5H14V16 M14 16H20V5H26",
+  // A way out that comes round and back in.
+  feedback: "M2 13H8 M20 13H26 M8 13C8 4 20 4 20 13 M17 9L20 13L23 10",
   "logic-divider": "M2 8H4V4H6V8H8V4H10V8H12V4H14V8H16V4H18V8H26 M2 17H4V13H10V17H26",
   "shaper-soft": "M2 17C10 17 11 14 14 10C17 6 18 3 26 3",
   "shaper-hard": "M2 16H8L20 4H26",

@@ -45,7 +45,10 @@
 #X obj 330 480 -~;
 #X obj 330 540 +~;
 #X obj 330 580 outlet~;
-#X text 480 420 Inlets: in - decay (s) - damp - tone (Hz) - mix. Outlets: left - right. rev2~ is in Pd's extra folder.;
+#X text 480 420 Inlets: in - size - decay (s) - damp - tone (Hz) - mix. Outlets: left - right. The Reverb's Room algorithm: rev2~ is in Pd's extra folder. Size is the Schroeder algorithm's and goes nowhere here.;
+#X obj 65 20 inlet~;
+#X obj 1000 70 r \$1-size;
+#X obj 1000 100 r \$1-algorithm;
 #X connect 1 0 2 0;
 #X connect 4 0 3 0;
 #X connect 2 0 3 0;

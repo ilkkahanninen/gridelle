@@ -342,7 +342,7 @@ function ChannelSettings() {
       <h3>Routing</h3>
       <div
         className="inspector-param inspector-choice"
-        title="Stereo: what a Reverb, Chorus, Room, Hall, Grains or Audio In feeds runs twice, left and right. Mono: only their left goes on."
+        title="Stereo: what a Reverb, Chorus, Grains or Audio In feeds runs twice, left and right. Mono: only their left goes on."
       >
         <label htmlFor="patch-channels">Channels</label>
         <Select

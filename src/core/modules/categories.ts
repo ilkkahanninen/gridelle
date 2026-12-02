@@ -47,14 +47,14 @@ export const BROWSER_ORDER: readonly string[] = [
   // Distortion
   "shaper-soft", "shaper-hard", "shaper-fold", "shaper-cheby", "shaper-rectify", "shaper-crush",
   // Effects
-  "fx-delay", "fx-reverb", "fx-shimmer", "fx-chorus", "fx-phaser", "fx-cavern", "fx-room", "fx-hall",
+  "fx-delay", "fx-reverb", "fx-pitch-shift", "fx-chorus", "fx-phaser",
   // Level & Mix
   "amp", "attenuator", "mixer", "pan", "stereo-split", "stereo-join", "ms-join", "compressor", "limiter",
   // Math
   "math-add", "math-subtract", "math-multiply", "math-divide", "math-modulo", "math-constant", "math-scale", "math-crossfade",
   "math-abs", "math-round", "math-min", "math-max", "math-clamp", "math-power", "math-sin",
   // Utilities
-  "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "block", "comment",
+  "logic-compare", "logic-and", "logic-or", "logic-not", "logic-toggle", "logic-divider", "feedback", "block", "comment",
   // Analysis
   "scope", "value", "pitch-value",
 ];

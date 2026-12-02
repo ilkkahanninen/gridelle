@@ -9,7 +9,7 @@
 #X obj 30 320 ge-fx-reverb ge6z1;
 #X obj 290 205 sig~ 1;
 #X obj 550 30 loadbang;
-#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-depth 0.25 \; ge1-mode 0 \; ge1-syncmode 0 \; ge4-level 1 \; ge5-attack 5 \; ge5-decay 200 \; ge5-sustain 0.6 \; ge5-release 100 \; ge7-level 0.25 \; ge2z1-cutoff 1500 \; ge2z1-mod 36 \; ge2z1-res 0.3 \; ge2z1-tracking 0 \; ge2z2-drive 6 \; ge2z2-mod 12 \; ge2z2-bias 0 \; ge6z1-size 0.5 \; ge6z1-decay 0.4 \; ge6z1-damp 0.4 \; ge6z1-mix 0.3;
+#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-depth 0.25 \; ge1-mode 0 \; ge1-syncmode 0 \; ge4-level 1 \; ge5-attack 5 \; ge5-decay 200 \; ge5-sustain 0.6 \; ge5-release 100 \; ge7-level 0.25 \; ge2z1-cutoff 1500 \; ge2z1-mod 36 \; ge2z1-res 0.3 \; ge2z1-tracking 0 \; ge2z2-drive 6 \; ge2z2-mod 12 \; ge2z2-bias 0 \; ge6z1-algorithm 0 \; ge6z1-size 0.5 \; ge6z1-decay 0.4 \; ge6z1-damp 0.3 \; ge6z1-tone 3000 \; ge6z1-mix 0.3;
 #X obj 30 445 loadbang;
 #X msg 30 473 0;
 #X obj 30 641 s ge-page;
@@ -51,6 +51,7 @@
 #X connect 8 0 7 2;
 #X connect 8 0 7 3;
 #X connect 8 0 7 4;
+#X connect 8 0 7 5;
 #X connect 9 0 10 0;
 #X connect 11 0 12 0;
 #X connect 12 0 13 0;

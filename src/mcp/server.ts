@@ -15,7 +15,7 @@ const INSTRUCTIONS = `Gridelle patches are modular synths on a grid, exported as
 How to work: open_patch or new_patch, then list_modules and describe_modules for the modules you mean to use (their port and setting ids), then edit_patch with a list of operations, get_patch to see the result with its problems, and save_patch. The editor does not notice a preset changing while it has it open: tell the user to open it again from the Presets pane.
 
 What a patch is:
-- Modules joined by cables. A cable goes from an output to an input, every cable is a signal, an input takes one cable, and there are no feedback loops. A port is written "<module>.<port>".
+- Modules joined by cables. A cable goes from an output to an input, every cable is a signal, an input takes one cable, and there are no feedback loops except through a Feedback module (its Out may be cabled back upstream; it gives out what came in a block before). A port is written "<module>.<port>".
 - The voice area. A module in "voices" runs once for every voice (every note played at once); a module "outside" runs once for the whole patch. A cable leaving the voices carries all voices added up. Oscillators, envelopes and a note's own filter belong in the voices; shared effects (reverb, delay), an Arpeggiator and Audio Out belong outside. A way out of the voices and back in is a feedback loop.
 - A patch is heard through an Audio Out, outside the voices.
 - Inputs that follow the note (followsNote: pitch, gate or velocity) get the played note with no cable: an oscillator's Pitch, an envelope's Gate. Cable them only to do something else. The same signals are outputs of the voice area: voices.pitch, voices.gate, voices.velocity.

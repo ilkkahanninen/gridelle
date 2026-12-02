@@ -20,8 +20,9 @@ describe("searching the modules", () => {
   it("finds by other names, by kind and by what the settings pane says", () => {
     expect(found("vca")).toEqual(["amp"]);
     expect(found("echo")).toEqual(expect.arrayContaining(["fx-delay", "tape-head"]));
-    // A word of the name comes before the same word elsewhere: the Reverb before the rooms.
-    expect(found("reverb").slice(0, 5)).toEqual(["fx-reverb", "fx-shimmer", "fx-cavern", "fx-room", "fx-hall"]);
+    // A word of the name comes before the same word elsewhere, and an algorithm finds its module.
+    expect(found("reverb")[0]).toBe("fx-reverb");
+    expect(found("hall")[0]).toBe("fx-reverb");
     expect(found("oscillator").slice(0, 5)).toEqual(["osc-sine", "osc-tri", "osc-saw", "osc-pulse", "osc-wavetable"]);
     expect(found("shelf")).toContain("eq");
     // A group's name finds what is in it.

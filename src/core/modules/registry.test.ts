@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { abstractionLibrary } from "../pdlib";
 import { abstractionInterface, objectBoxes, objectClasses } from "../pd/inspect";
 import { isPdObject } from "../pd/vanilla049";
-import { KEYBOARD_ABSTRACTION, TRANSPOSE_ABSTRACTION, moduleDefs, SYNC_INPUT, SYNC_MODE_PARAM, VOICE_ABSTRACTION } from "./registry";
-import type { PortDef } from "./types";
+import { getModuleDef, KEYBOARD_ABSTRACTION, TRANSPOSE_ABSTRACTION, moduleDefs, SYNC_INPUT, SYNC_MODE_PARAM, VOICE_ABSTRACTION } from "./registry";
+import type { ModuleDef, PortDef } from "./types";
 
 describe("module registry", () => {
   it("has unique types and port/param ids", () => {
@@ -39,16 +39,27 @@ describe("module registry", () => {
     }
   });
 
-  // An oscillator has a second abstraction, which runs while its Sync input has a cable, with
-  // the same inlets, outlets and receivers.
+  // An oscillator has a second abstraction, which runs while its Sync input has a cable, and a
+  // Reverb one per algorithm, all with the same inlets, outlets and receivers. A loopback
+  // module (a Feedback) is two: its inlets and receivers in one, its outlets in the other.
   // A comment has none: it is not in the patch. Nor has a Block: its insides take its place.
-  const abstractions = moduleDefs.filter((def) => !def.comment && !def.block).flatMap((def) => [[def.pd, def] as const, ...(def.syncPd ? [[def.syncPd, def] as const] : [])]);
+  type Side = "whole" | "in" | "out";
+  const abstractions = moduleDefs
+    .filter((def) => !def.comment && !def.block)
+    .flatMap((def): (readonly [string, ModuleDef, Side])[] => [
+      [def.pd, def, def.loopback ? "in" : "whole"],
+      ...(def.loopback ? [[def.loopback, def, "out"] as const] : []),
+      ...(def.syncPd ? [[def.syncPd, def, "whole"] as const] : []),
+      ...(def.variants?.pd.slice(1) ?? []).map((pd) => [pd, def, "whole"] as const),
+    ]);
   it.each(abstractions)(
     "%s matches its module",
-    (pd, def) => {
+    (pd, whole, side) => {
       const text = abstractionLibrary[pd];
       expect(text, `${pd}.pd exists in pd-lib/modules`).toBeDefined();
       const actual = abstractionInterface(text);
+      // The side of a loopback module that has none of them has no inputs, outputs or settings.
+      const def = { ...whole, ...(side === "in" ? { outputs: [] } : side === "out" ? { inputs: [], params: [] } : {}) };
       // The inlets for voice signals, which are not ports, come before those of the inputs.
       // A note port is a control inlet or outlet, every other port a signal one, in the
       // order of the ports, left to right: Pd numbers them by where they are.
@@ -68,6 +79,22 @@ describe("module registry", () => {
       def.params.filter((p) => p.argument).forEach((_param, i) => expect(text, `uses its argument ${i + 2}`).toContain(`\\$${i + 2}`));
     },
   );
+
+  it("picks a module's abstraction by a choice it has, and fades the settings another choice ignores", () => {
+    for (const def of moduleDefs.filter((d) => d.variants)) {
+      const choice = def.params.find((p) => p.id === def.variants!.param);
+      expect(choice?.options, def.type).toHaveLength(def.variants!.pd.length);
+      expect(def.variants!.pd[0], def.type).toBe(def.pd);
+    }
+    for (const def of moduleDefs) {
+      for (const param of def.params.filter((p) => p.onlyWhen)) {
+        const choice = def.params.find((p) => p.id === param.onlyWhen!.param);
+        expect(choice?.options, `${def.type} ${param.id}`).toBeDefined();
+        for (const value of param.onlyWhen!.values) expect(choice!.options![value], `${def.type} ${param.id}`).toBeDefined();
+      }
+    }
+    expect(getModuleDef("fx-reverb")!.params.find((p) => p.id === "algorithm")!.options).toEqual(["Schroeder", "Room", "Hall", "Cavern"]);
+  });
 
   it("gives a module with a synced abstraction a Sync input and the choice of how it restarts", () => {
     const synced = moduleDefs.filter((def) => def.syncPd);

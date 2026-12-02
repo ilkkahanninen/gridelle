@@ -112,7 +112,7 @@ export function compile(doc: PatchDocument, library: AbstractionLibrary): Compil
       VOICE_ABSTRACTION,
       ...(analysis.voicing.mode === "mono" ? [MONO_ABSTRACTION] : []),
       ...(analysis.transpose !== 0 ? [TRANSPOSE_ABSTRACTION] : []),
-      ...analysis.modules.map((m) => m.pd),
+      ...analysis.modules.flatMap((m) => (m.def.loopback ? [m.pd, m.def.loopback] : [m.pd])),
       // A cable from a unison group's shelf gets its copy's place from a helper.
       ...(analysis.groups.some((g) => analysis.wires.some((w) => w.from === g.group.id)) ? [PLACE_ABSTRACTION] : []),
       ...(usesKnobs(analysis) ? [KNOB_ABSTRACTION] : []),

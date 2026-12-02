@@ -656,18 +656,55 @@
       1,
       1,
       1,
+      1,
       1
     ],
     "args": ""
   },
   {
-    "type": "fx-shimmer",
-    "pd": "ge-fx-shimmer",
+    "type": "fx-reverb:room",
+    "pd": "ge-fx-reverb-room",
     "inlets": [
       "main",
       1,
       1,
       1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "fx-reverb:hall",
+    "pd": "ge-fx-reverb-hall",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "fx-reverb:cavern",
+    "pd": "ge-fx-reverb-cavern",
+    "inlets": [
+      "main",
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "args": ""
+  },
+  {
+    "type": "fx-pitch-shift",
+    "pd": "ge-fx-pitch-shift",
+    "inlets": [
+      "main",
       1,
       1,
       1
@@ -689,40 +726,6 @@
   {
     "type": "fx-phaser",
     "pd": "ge-fx-phaser",
-    "inlets": [
-      "main",
-      1,
-      1,
-      1,
-      1
-    ],
-    "args": ""
-  },
-  {
-    "type": "fx-cavern",
-    "pd": "ge-fx-cavern",
-    "inlets": [
-      "main",
-      1,
-      1
-    ],
-    "args": ""
-  },
-  {
-    "type": "fx-room",
-    "pd": "ge-fx-room",
-    "inlets": [
-      "main",
-      1,
-      1,
-      1,
-      1
-    ],
-    "args": ""
-  },
-  {
-    "type": "fx-hall",
-    "pd": "ge-fx-hall",
     "inlets": [
       "main",
       1,
@@ -912,6 +915,14 @@
   {
     "type": "logic-toggle",
     "pd": "ge-logic-toggle",
+    "inlets": [
+      "main"
+    ],
+    "args": ""
+  },
+  {
+    "type": "feedback",
+    "pd": "ge-feedback",
     "inlets": [
       "main"
     ],

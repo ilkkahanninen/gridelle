@@ -52,6 +52,7 @@
 #X connect 13 0 7 2;
 #X connect 13 0 7 3;
 #X connect 13 0 7 4;
+#X connect 13 0 7 5;
 #X connect 13 0 8 1;
 #X connect 13 0 8 2;
 #X connect 13 0 10 1;

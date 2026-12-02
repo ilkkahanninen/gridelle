@@ -406,9 +406,18 @@ const hasPort = (doc: PatchDocument, ref: PortRef, side: "inputs" | "outputs") =
 const carriesNotes = (doc: PatchDocument, cable: Cable) => portOf(doc, cable.from, "outputs")?.kind === "notes";
 
 /**
+ * Whether a module gives out what came in a block before (a Feedback: `ModuleDef.loopback`), so
+ * that a way through it is no loop: nothing that feeds it is upstream of what it feeds.
+ */
+const isLoopback = (doc: PatchDocument, id: ModuleId) => {
+  const module = doc.modules.find((m) => m.id === id);
+  return !!module && !!defOf(module)?.loopback;
+};
+
+/**
  * Whether `to` is reachable from `from` by following cables downstream: those of one kind,
  * signals or notes. With `node`, the modules are taken as the nodes it gives them, and a
- * cable between two modules of one node is no step at all.
+ * cable between two modules of one node is no step at all. A loopback module leads nowhere.
  */
 function reaches(doc: PatchDocument, from: string, to: string, notes: boolean, node: (id: ModuleId) => string = (id) => id): boolean {
   const seen = new Set<string>();
@@ -419,7 +428,7 @@ function reaches(doc: PatchDocument, from: string, to: string, notes: boolean, n
     if (seen.has(at)) continue;
     seen.add(at);
     for (const cable of doc.cables) {
-      if (carriesNotes(doc, cable) !== notes) continue;
+      if (carriesNotes(doc, cable) !== notes || isLoopback(doc, cable.from.module)) continue;
       const [a, b] = [node(cable.from.module), node(cable.to.module)];
       if (a === at && b !== at) pending.push(b);
     }
@@ -474,7 +483,9 @@ export function connectionProblem(doc: PatchDocument, from: PortRef, to: PortRef
       ? "The voices' signals go to modules in the voice area."
       : "A unison group's Index goes to modules in the group.";
   }
-  if (reaches(doc, to.module, from.module, notes)) return "That would create a feedback loop, which is not supported yet.";
+  // A cable into or out of a Feedback closes no loop: what it gives out came in before.
+  if (isLoopback(doc, from.module) || isLoopback(doc, to.module)) return null;
+  if (reaches(doc, to.module, from.module, notes)) return "That would create a feedback loop: a Feedback module in it would let it through.";
   // Pd runs the voice area as one object: a way out of it and back in is a loop too. Notes
   // are messages, and go into the voices without taking part in that.
   if (notes) return null;
@@ -922,7 +933,8 @@ export function settingName(
  */
 export function passesThrough(def: ModuleDef): boolean {
   const [input, output] = [def.inputs[0], def.outputs[0]];
-  if (!input || !output || input.unpatched !== undefined) return false;
+  // A Feedback taken out of a loop would join its two ends: its cables go with it.
+  if (!input || !output || input.unpatched !== undefined || def.loopback) return false;
   return (input.kind ?? "signal") === (output.kind ?? "signal") && input.hint === output.hint && (!input.param || input.hint === "audio");
 }
 

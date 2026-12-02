@@ -69,6 +69,8 @@ interface Contents {
   key: ContainerKey;
   patch: PdPatch;
   boxes: Map<ModuleId, Box>;
+  /** The second box of a loopback module (a Feedback), which has its outlets. */
+  outs: Map<ModuleId, Box>;
   /** Where each module's box is. */
   places: Map<ModuleId, Position>;
   clones: Map<ContainerKey, Box>;
@@ -91,7 +93,7 @@ function addModules(
   key: ContainerKey,
   top: number,
   voice: string,
-): { boxes: Map<ModuleId, Box>; places: Map<ModuleId, Position>; clones: Map<ContainerKey, Box>; cells: { x: number; y: number }[] } {
+): { boxes: Map<ModuleId, Box>; outs: Map<ModuleId, Box>; places: Map<ModuleId, Position>; clones: Map<ContainerKey, Box>; cells: { x: number; y: number }[] } {
   const modules = analysis.modules.filter((m) => m.container === key);
   const groups = analysis.groups.filter((g) => g.parent === key);
   const cells = [...modules.map((m) => m.instance), ...groups.map((g) => g.group.area)];
@@ -108,11 +110,17 @@ function addModules(
       return [m.instance.id, patch.obj(`${m.pd} ${m.instance.as ?? m.instance.id}${built}${tap}`, places.get(m.instance.id)!)];
     }),
   );
+  // A loopback module's outlets are a box of their own, joined to the first by a delay line
+  // named after the id: Pd sorts each abstraction as one step, and the two must sort apart.
+  // It goes below the first, past where the halvers of its input would be.
+  const outs = new Map(
+    modules.filter((m) => m.def.loopback).map((m) => [m.instance.id, patch.obj(`${m.def.loopback} ${m.instance.id}`, below(places.get(m.instance.id)!, 2))]),
+  );
   // A group's copies get their number first ($1, from [clone]) and the voice after it ($2).
   const clones = new Map(
     groups.map((g) => [g.group.id, patch.obj(`clone ${groupFile(g.group.id)} ${g.group.size} ${voice}`, at(g.group.area))]),
   );
-  return { boxes, places, clones, cells };
+  return { boxes, outs, places, clones, cells };
 }
 
 /**
@@ -150,7 +158,7 @@ function wiring(analysis: Analysis, c: Contents) {
     if (from === c.key && c.place) return [c.place, outlet];
     if (from !== VOICE_SOURCE) {
       const at = owner(from);
-      if (at === c.key) return [c.boxes.get(from)!, outlet];
+      if (at === c.key) return [c.outs.get(from) ?? c.boxes.get(from)!, outlet];
       const child = childToward(at);
       if (child) return [c.clones.get(child)!, crossingIndex(crossings(child).outward, from, outlet)];
     }
@@ -252,8 +260,8 @@ export function emitVoice(analysis: Analysis): string {
   const inlets = analysis.inward.map((_, i) => patch.obj("inlet~", { x: MARGIN.x + (i + 1) * CELL.x, y: MARGIN.y }));
 
   const top = MARGIN.y + 110;
-  const { boxes, places, clones, cells } = addModules(patch, analysis, VOICE, top, "$1");
-  const wire = wiring(analysis, { key: VOICE, patch, boxes, places, clones, inlets, voiceSource: voice, place: null });
+  const { boxes, outs, places, clones, cells } = addModules(patch, analysis, VOICE, top, "$1");
+  const wire = wiring(analysis, { key: VOICE, patch, boxes, outs, places, clones, inlets, voiceSource: voice, place: null });
   wire.cables();
   wire.precords();
   addConstants(patch, analysis, boxes, { x: MARGIN.x + 2 * CELL.x, y: MARGIN.y + 40 });
@@ -278,8 +286,8 @@ export function emitGroup(analysis: Analysis, group: ResolvedGroup): string {
     : null;
 
   const top = MARGIN.y + 110;
-  const { boxes, places, clones, cells } = addModules(patch, analysis, key, top, "$2");
-  const wire = wiring(analysis, { key, patch, boxes, places, clones, inlets, voiceSource: null, place });
+  const { boxes, outs, places, clones, cells } = addModules(patch, analysis, key, top, "$2");
+  const wire = wiring(analysis, { key, patch, boxes, outs, places, clones, inlets, voiceSource: null, place });
   wire.cables();
   wire.precords();
   addConstants(patch, analysis, boxes, { x: MARGIN.x + 2 * CELL.x, y: MARGIN.y + 40 });
@@ -358,9 +366,9 @@ export function emitMain(doc: PatchDocument, analysis: Analysis): string {
   }
 
   const top = column(7).y;
-  const { boxes, places, clones, cells } = addModules(patch, analysis, MAIN, top, "-1");
+  const { boxes, outs, places, clones, cells } = addModules(patch, analysis, MAIN, top, "-1");
   clones.set(VOICE, clone);
-  const contents: Contents = { key: MAIN, patch, boxes, places, clones, inlets: [], voiceSource: null, place: null };
+  const contents: Contents = { key: MAIN, patch, boxes, outs, places, clones, inlets: [], voiceSource: null, place: null };
   const wire = wiring(analysis, contents);
   wire.cables();
 

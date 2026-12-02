@@ -1316,6 +1316,25 @@ describe("the voice area", () => {
     expect(connectionProblem(start(["osc-saw", 3, 1], ["lfo", 5, 1]), port("ge2", "out"), port("ge1", "fine"))).toBeNull();
   });
 
+  it("lets a loop through a Feedback, and only through one", () => {
+    // Outside the voices: a Mixer into a Reverb, and the Reverb into a Pitch Shift.
+    let doc = start(["mixer", 11, 1], ["fx-reverb", 14, 1], ["fx-pitch-shift", 17, 1], ["feedback", 20, 1]);
+    doc = connect(doc, port("ge1", "out"), port("ge2", "in"));
+    doc = connect(doc, port("ge2", "out"), port("ge3", "in"));
+    // Straight back into the Mixer is a loop Pd cannot run.
+    expect(connectionProblem(doc, port("ge3", "out"), port("ge1", "in1"))).toMatch(/feedback loop/);
+    // Through a Feedback it is not: what comes out of it came in a block before.
+    doc = connect(doc, port("ge3", "out"), port("ge4", "in"));
+    expect(connectionProblem(doc, port("ge4", "out"), port("ge1", "in1"))).toBeNull();
+    doc = connect(doc, port("ge4", "out"), port("ge1", "in1"));
+    expect(doc.cables).toHaveLength(4);
+    // A second way round, not through it, is still refused.
+    expect(connectionProblem(doc, port("ge3", "out"), port("ge2", "decay"))).toMatch(/feedback loop/);
+    // Taken out, a Feedback takes its cables along instead of joining the loop's ends.
+    expect(passesThrough(getModuleDef("feedback")!)).toBe(false);
+    expect(removeModules(doc, new Set(["ge4"])).cables).toHaveLength(2);
+  });
+
   it("pastes a group only where each of its tiles may be", () => {
     const doc = start(["osc-saw", 3, 1], ["audio-out", 11, 1]);
     const clip = copyModules(doc, new Set(["ge2"]))!;

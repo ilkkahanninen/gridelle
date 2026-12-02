@@ -270,11 +270,31 @@ const effect = (type: string, name: string, params: ParamDef[], outputs: PortDef
   };
 };
 
-/** How long Pd's own reverbs ring: the time to fall 60 dB. */
-const reverbDecay: ParamDef = { id: "decay", label: "Decay", min: 0.2, max: 20, default: 2, curve: "exp", unit: "s" };
-/** The frequency above which their Damp works. */
-const reverbDamping: ParamDef = { ...level("damp", "Damping", 1, 0.3), short: "Damp" };
-const reverbTone: ParamDef = { id: "tone", label: "Tone", min: 500, max: 12000, default: 3000, curve: "exp", unit: "Hz" };
+/**
+ * The Reverb's algorithms, in the order of its choice (a saved patch keeps the index), each
+ * an abstraction of its own with the same inlets and receivers:
+ * - Schroeder, Gridelle's own: four delays that feed themselves through a low-pass (Damping),
+ *   their length Size, then two all-passes a side;
+ * - Room, Hall and Cavern, Pd's own from its `extra` folder: `rev2~` the light one with four
+ *   delays, `rev3~` with sixteen the densest and heaviest, `rev1~` a row of all-pass delays
+ *   growing to a second and a half, so it echoes and cannot ring for less than 2.5 s.
+ */
+const REVERB_ALGORITHMS = ["Schroeder", "Room", "Hall", "Cavern"];
+const [SCHROEDER, ROOM, HALL] = [0, 1, 2];
+const reverbParams = [
+  { ...level("size", "Size", 1, 0.5), onlyWhen: { param: "algorithm", values: [SCHROEDER] } },
+  // The time to fall 60 dB. Each algorithm keeps to its own range (the Cavern's starts at 2.5 s).
+  { id: "decay", label: "Decay", min: 0.1, max: 40, default: 2, curve: "exp", unit: "s" },
+  { ...level("damp", "Damping", 1, 0.3), short: "Damp", onlyWhen: { param: "algorithm", values: [SCHROEDER, ROOM, HALL] } },
+  // The frequency above which Pd's reverbs damp.
+  { id: "tone", label: "Tone", min: 500, max: 12000, default: 3000, curve: "exp", unit: "Hz", onlyWhen: { param: "algorithm", values: [ROOM, HALL] } },
+  level("mix", "Mix", 1, 0.3),
+] satisfies ParamDef[];
+const reverb: ModuleDef = {
+  ...effect("fx-reverb", "Reverb", reverbParams, stereoOutputs),
+  params: [choice("algorithm", "Algorithm", REVERB_ALGORITHMS), ...reverbParams],
+  variants: { param: "algorithm", pd: ["ge-fx-reverb", "ge-fx-reverb-room", "ge-fx-reverb-hall", "ge-fx-reverb-cavern"] },
+};
 
 /** The rate of an effect's own LFO. */
 const sweepRate = (def: number): ParamDef => ({ id: "rate", label: "Rate", min: 0.02, max: 20, default: def, curve: "exp", unit: "Hz", decimals: 2 });
@@ -1046,35 +1066,15 @@ const DEFS: ModuleDef[] = [
     { id: "tone", label: "Tone", min: 200, max: 18000, default: 6000, curve: "exp", unit: "Hz" },
     level("mix", "Mix", 1, 0.35),
   ]),
-  // A room: fed-back delays whose length is Size and whose ring is Decay, darker with Damp.
-  effect(
-    "fx-reverb",
-    "Reverb",
-    [
-      level("size", "Size", 1, 0.5),
-      { id: "decay", label: "Decay", min: 0.1, max: 20, default: 2, curve: "exp", unit: "s" },
-      { ...level("damp", "Damping", 1, 0.4), short: "Damp" },
-      level("mix", "Mix", 1, 0.3),
-    ],
-    stereoOutputs,
-  ),
-  // The Reverb with a pitch shifter in its loop: what rings is shifted by Shift and goes round
-  // again, so each pass climbs (or falls) by Shift and fades as it goes. Shimmer is how much
-  // comes back; at any setting less comes back than went in, and a tanh holds it, so it
-  // never runs away.
-  effect(
-    "fx-shimmer",
-    "Shimmer",
-    [
-      level("size", "Size", 1, 0.5),
-      { id: "decay", label: "Decay", min: 0.1, max: 20, default: 4, curve: "exp", unit: "s" },
-      { ...level("damp", "Damping", 1, 0.4), short: "Damp" },
-      level("shimmer", "Shimmer", 1, 0.6),
-      { id: "shift", label: "Shift", min: -24, max: 24, default: 12, curve: "lin", unit: "st", step: 1 },
-      level("mix", "Mix", 1, 0.4),
-    ],
-    stereoOutputs,
-  ),
+  reverb,
+  // Moves a sound by Shift semitones: two heads read a short line, each sweeping its delay
+  // across Window and faded in and out half a cycle apart. A long Window is smoother and
+  // smears more. Wholly shifted at its default Mix.
+  effect("fx-pitch-shift", "Pitch Shift", [
+    { id: "shift", label: "Shift", min: -24, max: 24, default: 12, curve: "lin", unit: "st", step: 1 },
+    { id: "window", label: "Window", min: 10, max: 200, default: 80, curve: "exp", unit: "ms" },
+    level("mix", "Mix", 1, 1),
+  ]),
   // Two taps of a short delay, swept by its own LFO a quarter cycle apart. With Depth low
   // and Feedback up it is a flanger.
   effect(
@@ -1090,13 +1090,6 @@ const DEFS: ModuleDef[] = [
     level("feedback", "Feedback", 0.9, 0.3),
     level("mix", "Mix", 1, 0.5),
   ]),
-  // Pd's own reverbs, from its `extra` folder. Cavern (`rev1~`) is a row of all-pass delays
-  // growing to a second and a half, so it echoes; Room (`rev2~`) is the light one, with four
-  // delays; Hall (`rev3~`) has sixteen and is the densest and the heaviest.
-  // The Cavern cannot ring for less than a couple of seconds: its delays are that long.
-  effect("fx-cavern", "Cavern", [{ ...reverbDecay, min: 2.5, max: 40, default: 5 }, level("mix", "Mix", 1, 0.3)]),
-  effect("fx-room", "Room", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
-  effect("fx-hall", "Hall", [reverbDecay, reverbDamping, reverbTone, level("mix", "Mix", 1, 0.3)], stereoOutputs),
   // Math: sums, products and the like, on any kind of signal.
   operator("math-add", "Add", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
   operator("math-subtract", "Subtract", "math", [anyInput("a", "A"), anyInput("b", "B")], anyOutput),
@@ -1163,6 +1156,25 @@ const DEFS: ModuleDef[] = [
   // Flips each time its input goes on: a latch. The input follows the key gate.
   operator("logic-toggle", "Toggle", "utility", [{ id: "in", label: "In", hint: "gate", precord: "gate" }], gateOutput),
   // Lets through the first of every Divide gates.
+  {
+    // Lets a cable loop back upstream: what comes in at In goes out of Out a block later (64
+    // samples), times Level and held within +-2 by a soft limit, so a loop that would grow
+    // saturates. Two boxes in Pd, so that Pd does not take the loop through it for one.
+    type: "feedback",
+    name: "Feedback",
+    category: "utility",
+    width: 2,
+    height: 1,
+    layout: "rows",
+    // The knob is In's own, as the Attenuator's: In times Level.
+    inputs: [{ ...audioInput, param: "level" }],
+    outputs: [audioOutput],
+    params: [level("level", "Level", 1, 0.5)],
+    pd: "ge-feedback",
+    loopback: "ge-feedback-out",
+    place: "outside",
+    mono: true,
+  },
   calculator("logic-divider", "Divider", "utility", [gateInput("in", "In"), settingInput("divide", "Divide")], gateOutput, [
     { id: "divide", label: "Divide", min: 1, max: 16, default: 2, curve: "lin", step: 1 },
   ]),

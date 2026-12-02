@@ -224,6 +224,13 @@ function Glyph({ type, className }: { type: string; className: string }) {
   ) : null;
 }
 
+/** A setting the module's choice leaves unused (`ParamDef.onlyWhen`): its knob is drawn faded. */
+function unused(module: ModuleInstance, def: ModuleDef, param: ParamDef): boolean {
+  if (!param.onlyWhen) return false;
+  const choice = def.params.find((p) => p.id === param.onlyWhen!.param);
+  return !param.onlyWhen.values.includes(module.params[param.onlyWhen.param] ?? choice?.default ?? 0);
+}
+
 export const ModuleTile = memo(function ModuleTile({
   module,
   def,
@@ -337,7 +344,7 @@ export const ModuleTile = memo(function ModuleTile({
             param && (
               <div
                 key={param.id}
-                className="tile-row-knob"
+                className={unused(module, def, param) ? "tile-row-knob tile-row-unused" : "tile-row-knob"}
                 style={{ top: portOffset(def, i), ...(port.modulates ? { marginLeft: MOD_INDENT } : {}) }}
                 onPointerDown={(e) => e.stopPropagation()}
               >

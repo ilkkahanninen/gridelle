@@ -24,7 +24,15 @@
 #X obj 30 370 -~;
 #X obj 30 430 +~;
 #X obj 30 440 outlet~;
-#X text 200 320 Inlets: in - decay (s) - mix. rev1~ is in Pd's extra folder.;
+#X text 200 320 Inlets: in - size - decay (s) - damp - tone - mix. Outlets: left - right (the same). The Reverb's Cavern algorithm: rev1~ is in Pd's extra folder. Size - Damp and Tone are the other algorithms' and go nowhere here.;
+#X obj 65 20 inlet~;
+#X obj 125 20 inlet~;
+#X obj 150 20 inlet~;
+#X obj 330 440 outlet~;
+#X obj 800 160 r \$1-size;
+#X obj 800 190 r \$1-damp;
+#X obj 800 220 r \$1-tone;
+#X obj 800 250 r \$1-algorithm;
 #X connect 1 0 2 0;
 #X connect 4 0 3 0;
 #X connect 2 0 3 0;
@@ -52,3 +60,4 @@
 #X connect 0 0 23 0;
 #X connect 21 0 23 1;
 #X connect 23 0 24 0;
+#X connect 23 0 29 0;

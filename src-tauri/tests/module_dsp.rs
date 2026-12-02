@@ -71,11 +71,15 @@ fn inlets_of(name: &str) -> &'static [Inlet] {
         "ge-osc-pulse" => &[Main, Setting, Setting, Setting, Pwm, Mod],
         // The key to track first, Tracking's input last.
         "ge-filter-lp" | "ge-filter-hp" | "ge-filter-bp" | "ge-filter-notch" | "ge-filter-allpass" => &[Pitch, Main, Setting, Mod, Setting, Setting],
-        "ge-fx-delay" | "ge-fx-chorus" | "ge-fx-phaser" | "ge-fx-reverb" | "ge-fx-room" | "ge-fx-hall" => &[Main, Setting, Setting, Setting, Setting],
-        "ge-fx-shimmer" => &[Main, Setting, Setting, Setting, Setting, Setting, Setting],
+        "ge-fx-delay" | "ge-fx-chorus" | "ge-fx-phaser" => &[Main, Setting, Setting, Setting, Setting],
+        // The Reverb's four algorithms: In, Size, Decay, Damping, Tone, Mix, whichever they use.
+        "ge-fx-reverb" | "ge-fx-reverb-room" | "ge-fx-reverb-hall" | "ge-fx-reverb-cavern" => &[Main, Setting, Setting, Setting, Setting, Setting],
+        "ge-fx-pitch-shift" => &[Main, Setting, Setting, Setting],
+        // In, which carries Level as its own knob. The outlet is in `ge-feedback-out`.
+        "ge-feedback" => &[Main],
         "ge-filter-ladder" | "ge-filter-resonator" => &[Pitch, Main, Setting, Mod, Setting, Setting],
         "ge-filter-soft-lp" | "ge-filter-soft-hp" => &[Pitch, Main, Setting, Mod, Setting],
-        "ge-fx-cavern" | "ge-follower" => &[Main, Setting, Setting],
+        "ge-follower" => &[Main, Setting, Setting],
         "ge-sample-hold" | "ge-pitch-quantize" => &[Main, Mod],
         "ge-math-add" | "ge-math-subtract" | "ge-math-multiply" | "ge-math-divide" | "ge-math-modulo" | "ge-math-min" | "ge-math-max" | "ge-logic-and" | "ge-logic-or" => &[Main, Mod],
         "ge-math-abs" | "ge-math-round" | "ge-math-sin" | "ge-logic-not" | "ge-logic-toggle" => &[Main],
@@ -1994,7 +1998,7 @@ fn reverb(pd: &mut Pd, dir: &Path) {
     });
 }
 
-// --- shimmer -------------------------------------------------------------------------------
+// --- pitch shift and feedback ----------------------------------------------------------------
 
 /// How much of a signal is within a sixtieth of a tone either side of `hz`: the pitch shifter's
 /// two heads fade in turn, which spreads a shifted sine a few hertz either side of its pitch.
@@ -2002,95 +2006,84 @@ fn band_at(signal: &[f32], hz: f32) -> f32 {
     (-6..=6).map(|k| windowed_amplitude_at(signal, hz * (1.0 + k as f32 * 0.005)).powi(2)).sum::<f32>().sqrt()
 }
 
-/// The Shimmer around a 440 Hz sine (`t-amp`) and noise (`t-noise`), set as `settings`.
-fn with_shimmer<T>(pd: &mut Pd, dir: &Path, settings: &[(&str, f32)], measure: impl FnOnce(&mut Pd) -> T) -> T {
-    let boxes = ["noise~", "r t-noise", "*~ 0", "osc~ 440", "r t-amp", "*~ 0", "+~"];
+fn pitch_shift(pd: &mut Pd, dir: &Path) {
+    let boxes = ["osc~ 450", "r t-amp", "*~ 0", "noise~", "r t-noise", "*~ 0", "+~"];
     let connections = [[0, 0, 2, 0], [1, 0, 2, 1], [3, 0, 5, 0], [4, 0, 5, 1], [2, 0, 6, 0], [5, 0, 6, 1]];
-    with_module(pd, dir, "ge-fx-shimmer", &boxes, &connections, [Some(6), None, None], both_outlets, |pd| {
-        set(pd, settings);
-        render(pd, 0.3);
-        measure(pd)
-    })
-}
-
-/// Half a second of the sine at 0.5, then the tail from 0.3 s to 1.3 s after it.
-fn shimmer_tail(pd: &mut Pd) -> Vec<f32> {
-    pd.send_float("t-amp", 0.5);
-    render(pd, 0.5);
-    pd.send_float("t-amp", 0.0);
-    render(pd, 0.3);
-    render(pd, 1.0).0
-}
-
-fn shimmer(pd: &mut Pd, dir: &Path) {
-    let room = [("size", 0.5), ("decay", 4.0), ("damp", 0.4), ("mix", 1.0)];
-    fn with<'a>(room: &[(&'a str, f32)], extra: &[(&'a str, f32)]) -> Vec<(&'a str, f32)> {
-        [room, extra].concat()
+    let run = |pd: &mut Pd, shift: f32, amp: f32, noise: f32| {
+        with_module(pd, dir, "ge-fx-pitch-shift", &boxes, &connections, [Some(6), None, None], |m| {
+            (vec!["dac~ 1", "dac~ 2"], vec![[m, 0, m + 1, 0], [6, 0, m + 2, 0]])
+        }, |pd| {
+            set(pd, &[("shift", shift), ("window", 80.0), ("mix", 1.0)]);
+            pd.send_float("t-amp", amp);
+            pd.send_float("t-noise", noise);
+            settled(pd, 1.0)
+        })
+    };
+    // A sine comes out at the shifted pitch, with nothing left at its own. The two heads read
+    // 40 ms apart (half the Window), and a sine of 450 Hz has whole cycles in that, so the
+    // heads agree as they fade: at other pitches they are out of step and partly cancel while
+    // they fade, a warble that is the sound of such a shifter.
+    for (shift, hz) in [(12.0, 900.0), (-12.0, 225.0), (7.0, 674.2), (24.0, 1800.0)] {
+        let (out, _) = run(pd, shift, 0.5, 0.0);
+        let (there, left) = (band_at(&out, hz), band_at(&out, 450.0));
+        assert!(there > 0.45, "pitch shift by {shift} puts the sine at {hz} Hz, at {there} of 0.5");
+        assert!(left < there * 0.02, "pitch shift by {shift} leaves nothing at 450 Hz: {left} against {there}");
+        println!("ge-fx-pitch-shift: {shift:+} st: {there:.3} at {hz} Hz, {left:.4} left at 450 Hz");
     }
-
-    // Without Shimmer it is the Reverb: silent at rest, its tail falling 30 dB in half its
-    // Decay, and nothing in it the sine did not have.
-    let (silent, fall, alone) = with_shimmer(pd, dir, &with(&room, &[("shimmer", 0.0), ("shift", 12.0), ("decay", 1.0), ("damp", 0.0)]), |pd| {
-        let silent = peak(&render(pd, 0.3).0);
-        pd.send_float("t-noise", 0.5);
-        render(pd, 1.5);
-        pd.send_float("t-noise", 0.0);
-        let tail = render(pd, 1.5).0;
-        let fall = db(rms_between(&tail, 100.0, 200.0) / rms_between(&tail, 600.0, 700.0));
-        render(pd, 3.0);
-        let tail = shimmer_tail(pd);
-        (silent, fall, band_at(&tail, 880.0) / band_at(&tail, 440.0))
-    });
-    assert_eq!(silent, 0.0, "shimmer is silent without input");
-    close(fall, 30.0, 6.0, "shimmer at Shimmer 0 falls 30 dB in half its Decay, as the Reverb");
-    assert!(alone < 0.03, "at Shimmer 0 no octave comes into the tail of a 440 Hz sine, {alone} of it");
-
-    // Each pass comes back Shift higher (or lower): the tail of a 440 Hz sine has its
-    // octave, its octave below or its fifth, as loud as what is left of the sine or nearly.
-    for (shift, hz, least) in [(12.0, 880.0, 0.7), (-12.0, 220.0, 0.7), (7.0, 659.26, 0.35)] {
-        let tail = with_shimmer(pd, dir, &with(&room, &[("shimmer", 0.6), ("shift", shift)]), shimmer_tail);
-        let ratio = band_at(&tail, hz) / band_at(&tail, 440.0);
-        assert!(ratio > least, "shimmer at Shift {shift} puts {hz} Hz in the tail, {ratio} of the 440 Hz left");
-        println!("ge-fx-shimmer: Shift {shift}: {hz} Hz in the tail at {ratio:.2} of the 440 Hz left");
-    }
-
-    // At its most (Size 1, Decay 20 s, no Damping, Shimmer 1) nothing runs away: noise for 3 s
-    // stays in bounds, and the tail dies away, climbing out through the darkening at every
-    // pass; with no Shift it cannot climb, and holds at the ceiling instead of growing.
-    let most = [("size", 1.0), ("decay", 20.0), ("damp", 0.0), ("shimmer", 1.0), ("mix", 1.0)];
-    for shift in [24.0, 12.0, 1.0, 0.0, -1.0, -24.0] {
-        let (loud, start, end) = with_shimmer(pd, dir, &[&most[..], &[("shift", shift)]].concat(), |pd| {
-            pd.send_float("t-noise", 0.5);
-            let during = render(pd, 3.0).0;
-            pd.send_float("t-noise", 0.0);
-            let tail = render(pd, 30.0).0;
-            (peak(&during).max(peak(&tail)), rms_between(&tail, 1000.0, 2000.0), rms_between(&tail, 29000.0, 30000.0))
-        });
-        assert!(loud < 5.0, "shimmer at its most, Shift {shift}, stays bounded, peak {loud}");
-        if shift == 0.0 {
-            assert!(end < 1.2 && end < start * 1.2, "shimmer with no Shift holds at its ceiling, {start} then {end}");
-        } else {
-            let fall = db(start / end);
-            assert!(fall > 30.0, "shimmer at its most, Shift {shift}, dies away: {fall} dB in 28 s");
-        }
-        println!("ge-fx-shimmer: at its most with Shift {shift}: peak {loud:.2}, tail {start:.3} then {end:.6}");
-    }
-
-    // A minute of noise at its most does not build up.
-    let levels = with_shimmer(pd, dir, &[&most[..], &[("shift", 12.0)]].concat(), |pd| {
-        pd.send_float("t-noise", 0.5);
-        (0..6).map(|_| rms(&render(pd, 10.0).0)).collect::<Vec<f32>>()
-    });
-    assert!(levels.iter().all(|level| *level < levels[0] * 1.3), "shimmer driven for a minute stays level, {levels:?}");
-
+    // Noise, which the two heads read as two signals, keeps the root of the mean of the two
+    // windows squared added up, 0.75: 0.87 of its level.
+    let (out, input) = run(pd, 12.0, 0.0, 0.5);
+    let level = rms(&out) / rms(&input);
+    close(level, 0.866, 0.05, "pitch shift keeps 0.87 of the level of noise");
+    println!("ge-fx-pitch-shift: noise at {level:.3} of its level");
     // Dry only: the input, untouched.
-    with_shaper(pd, dir, "ge-fx-shimmer", |pd| {
-        set(pd, &[("size", 0.5), ("decay", 1.0), ("damp", 0.3), ("shimmer", 0.6), ("shift", 12.0), ("mix", 0.0)]);
+    with_shaper(pd, dir, "ge-fx-pitch-shift", |pd| {
+        set(pd, &[("shift", 12.0), ("window", 80.0), ("mix", 0.0)]);
         pd.send_float("t-amp", 0.8);
         let (out, input) = settled(pd, 0.2);
         let apart = out.iter().zip(&input).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-        assert!(apart < 0.0001, "shimmer at Mix 0 is its input, off by {apart}");
+        assert!(apart < 0.0001, "pitch shift at Mix 0 is its input, off by {apart}");
     });
+}
+
+/// A loop through a Feedback: a click (`t-click`, a one-sample `vline~` pulse of that height)
+/// plus what comes back out of `ge-feedback-out` times `gain` goes into `ge-feedback`. The
+/// left channel is what comes out.
+fn feedback_loop(pd: &mut Pd, dir: &Path, gain: f32, click: f32, seconds: f32) -> Vec<f32> {
+    let boxes = ["r t-click", "vline~", "+~"];
+    let connections = [[0, 0, 1, 0], [1, 0, 2, 0]];
+    let gain = format!("*~ {gain}");
+    let gain: &'static str = Box::leak(gain.into_boxed_str());
+    with_module(pd, dir, "ge-feedback", &boxes, &connections, [Some(2), None, None], |m| {
+        (vec!["ge-feedback-out t1", gain, "dac~ 1"], vec![[m + 1, 0, m + 2, 0], [m + 2, 0, 2, 1], [m + 1, 0, m + 3, 0]])
+    }, |pd| {
+        set(pd, &[("level", 1.0)]);
+        render(pd, 0.1);
+        // Up now, and down again a sample later.
+        pd.send_list("t-click", &[gridelle_lib::engine::pd::Atom::Float(click)]);
+        pd.send_list("t-click", &[gridelle_lib::engine::pd::Atom::Float(0.0), gridelle_lib::engine::pd::Atom::Float(0.0), gridelle_lib::engine::pd::Atom::Float(1000.0 / SAMPLE_RATE)]);
+        render(pd, seconds).0
+    })
+}
+
+fn feedback(pd: &mut Pd, dir: &Path) {
+    // Pd takes the loop (it would print "DSP loop detected" and run none of it otherwise), and
+    // the click comes back a block later, every time halved.
+    let out = feedback_loop(pd, dir, 0.5, 0.1, 0.1);
+    let first = out.iter().position(|s| s.abs() > 1e-4).expect("the click comes out");
+    for pass in 1..5 {
+        let at = first + pass * 64;
+        let expected = out[first] * 0.5f32.powi(pass as i32);
+        assert!((out[at] - expected).abs() < expected * 0.01, "pass {pass} of the click is a block later, halved: {} at {at}, wanted {expected}", out[at]);
+        assert!(out[at - 1].abs() < 1e-6 && out[at + 1].abs() < 1e-6, "and nothing between the passes");
+    }
+    // Below a tenth, the soft limit leaves it as it is.
+    assert!((out[first] - 0.1).abs() < 0.0002, "a click of 0.1 comes out at {}", out[first]);
+    // A loop that would grow saturates at 2 instead of running away.
+    let out = feedback_loop(pd, dir, 3.0, 0.1, 1.0);
+    let loud = peak(&out);
+    assert!(loud <= 2.0 && loud > 1.9, "a loop with a gain of 3 holds below 2, at {loud}");
+    println!("ge-feedback: a click comes back every 64 samples; a loop with a gain of 3 holds at {loud:.3}");
 }
 
 // --- keyboard tracking ---------------------------------------------------------------------
@@ -2285,7 +2278,8 @@ fn pd_reverbs(pd: &mut Pd, dir: &Path) {
     let connections = [[0, 0, 2, 0], [1, 0, 2, 1]];
     let input = 0.5 / 3f32.sqrt();
     // The two decay times to measure. The Cavern cannot do short ones: its delays are too long.
-    for (name, stereo, short, long) in [("ge-fx-cavern", false, 3.0, 8.0), ("ge-fx-room", true, 1.0, 4.0), ("ge-fx-hall", true, 1.0, 4.0)] {
+    // The Cavern's two outlets give the same: its left is measured, as one.
+    for (name, stereo, short, long) in [("ge-fx-reverb-cavern", false, 3.0, 8.0), ("ge-fx-reverb-room", true, 1.0, 4.0), ("ge-fx-reverb-hall", true, 1.0, 4.0)] {
         let after = if stereo { both_outlets } else { to_left };
         with_module(pd, dir, name, &boxes, &connections, [Some(2), None, None], after, |pd| {
             // Decay, Damp and Tone are read every 10 ms: give them that before going on.
@@ -2321,13 +2315,13 @@ fn pd_reverbs(pd: &mut Pd, dir: &Path) {
             let lasting = if stereo { decay_time(&tail.0, 200.0, 1700.0, 300.0) } else { time_to_silence(&tail.0, level) };
             close(lasting, long, long * 0.25, &format!("{name} rings for its Decay of {long} s"));
 
-            // The Decay input multiplies the time.
-            pd.send_float("t-in1", short / long);
+            // The Decay input (the third inlet) multiplies the time.
+            pd.send_float("t-in2", short / long);
             render(pd, 0.05);
             let (steady, tail) = burst(pd, short * 2.0);
             let scaled = if stereo { decay_time(&tail.0, 100.0, 500.0, 100.0) } else { time_to_silence(&tail.0, rms(&steady.0[44100..])) };
             close(scaled, brief, short * 0.15, &format!("{name}'s Decay input multiplies the time"));
-            pd.send_float("t-in1", 1.0);
+            pd.send_float("t-in2", 1.0);
 
             if stereo {
                 // Damp takes the highs above Tone out of every pass, so the room is quiet sooner.
@@ -2339,11 +2333,15 @@ fn pd_reverbs(pd: &mut Pd, dir: &Path) {
                 assert!(dull < bright * 0.7, "{name} with Damp up dies away sooner: {dull} against {bright}");
             }
 
-            // The longest room, fed all the time, stays in bounds.
+            // The longest room, fed all the time, stays in bounds: no louder in its sixth second
+            // than in its fifth. Its peak is that of noise rung for 40 s, which varies with the
+            // noise (Pd seeds each `noise~` by when it was made, so by the tests before this one).
             tuned(pd, &[("decay", 40.0), ("damp", 0.0)]);
             pd.send_float("t-amp", 0.5);
-            let loud = peak(&render(pd, 6.0).0);
-            assert!(loud < 8.0, "{name} at its longest stays bounded, peak {loud}");
+            let fed = render(pd, 6.0).0;
+            let loud = peak(&fed);
+            let (fifth, sixth) = (rms_between(&fed, 4000.0, 5000.0), rms_between(&fed, 5000.0, 6000.0));
+            assert!(loud < 12.0 && sixth < fifth * 1.2, "{name} at its longest stays bounded, peak {loud}, {fifth} then {sixth}");
             pd.send_float("t-amp", 0.0);
             println!("{name}: wet level {level:.3} for an input of {input:.3}; rings {brief:.2} s at {short} s, {lasting:.2} s at {long} s, {scaled:.2} s at {long} s x {:.2}; peak {loud:.1} at its longest", short / long);
         });
@@ -3349,10 +3347,10 @@ fn with_setting(pd: &mut Pd, dir: &Path, name: &str, inlet: usize, receiver: &st
             set(pd, &[("time", 80.0), ("feedback", 0.3), ("tone", 5000.0), ("mix", 0.5), ("rate", 1.0)]);
             set(pd, &[("depth", 0.5), ("size", 0.5), ("decay", 0.5), ("damp", 0.3)]);
         }
-        if name == "ge-fx-shimmer" {
-            set(pd, &[("shimmer", 0.6), ("shift", 12.0)]);
+        if name == "ge-fx-pitch-shift" {
+            set(pd, &[("shift", 12.0), ("window", 80.0)]);
         }
-        if ["ge-fx-cavern", "ge-fx-room", "ge-fx-hall"].contains(&name) {
+        if ["ge-fx-reverb-cavern", "ge-fx-reverb-room", "ge-fx-reverb-hall"].contains(&name) {
             set(pd, &[("decay", 3.0), ("tone", 3000.0)]);
         }
         if name == "ge-crossover-3" {
@@ -3464,13 +3462,10 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-fx-reverb", 1, "size", 0.8, 0.5),
         ("ge-fx-reverb", 2, "decay", 2.0, 0.25),
         ("ge-fx-reverb", 3, "damp", 0.8, 0.5),
-        ("ge-fx-reverb", 4, "mix", 0.8, 0.5),
-        ("ge-fx-shimmer", 1, "size", 0.8, 0.5),
-        ("ge-fx-shimmer", 2, "decay", 2.0, 0.25),
-        ("ge-fx-shimmer", 3, "damp", 0.8, 0.5),
-        ("ge-fx-shimmer", 4, "shimmer", 0.8, 0.5),
-        ("ge-fx-shimmer", 5, "shift", 12.0, 0.5),
-        ("ge-fx-shimmer", 6, "mix", 0.8, 0.5),
+        ("ge-fx-reverb", 5, "mix", 0.8, 0.5),
+        ("ge-fx-pitch-shift", 1, "shift", 12.0, 0.5),
+        ("ge-fx-pitch-shift", 2, "window", 120.0, 0.5),
+        ("ge-fx-pitch-shift", 3, "mix", 0.8, 0.5),
         ("ge-eq", 1, "low", 12.0, 0.5),
         ("ge-crossover", 1, "cutoff", 800.0, 0.5),
         ("ge-crossover-3", 1, "lower", 400.0, 0.5),
@@ -3483,9 +3478,10 @@ fn setting_inputs(pd: &mut Pd, dir: &Path) {
         ("ge-filter-resonator", 2, "cutoff", 2000.0, 0.5),
         ("ge-filter-soft-lp", 2, "cutoff", 4000.0, 0.0625),
         ("ge-filter-soft-hp", 2, "cutoff", 250.0, 4.0),
-        ("ge-fx-cavern", 2, "mix", 0.8, 0.5),
-        ("ge-fx-room", 4, "mix", 0.8, 0.5),
-        ("ge-fx-hall", 4, "mix", 0.8, 0.5),
+        ("ge-fx-reverb-cavern", 5, "mix", 0.8, 0.5),
+        ("ge-fx-reverb-room", 5, "mix", 0.8, 0.5),
+        ("ge-fx-reverb-room", 4, "tone", 2000.0, 0.5),
+        ("ge-fx-reverb-hall", 5, "mix", 0.8, 0.5),
         ("ge-pitch-transpose", 1, "octave", 2.0, 0.5),
         ("ge-pitch-transpose", 2, "semi", 3.0, 4.0),
         ("ge-pitch-glide", 1, "time", 400.0, 0.5),
@@ -3620,7 +3616,8 @@ fn modules_do_what_they_are_designed_to() {
     chorus(&mut pd, &dir);
     phaser(&mut pd, &dir);
     reverb(&mut pd, &dir);
-    shimmer(&mut pd, &dir);
+    pitch_shift(&mut pd, &dir);
+    feedback(&mut pd, &dir);
     soft_filters(&mut pd, &dir);
     key_tracking(&mut pd, &dir);
     ladder(&mut pd, &dir);

@@ -3,6 +3,7 @@ import { MAIN, VOICE } from "./model/area";
 import { moduleName } from "./model/ops";
 import type { ModuleId, PatchDocument } from "./model/types";
 import { moduleDefs, SYNC_INPUT, VOICE_ABSTRACTION } from "./modules/registry";
+import type { ModuleDef } from "./modules/types";
 import measured from "./modules/costs.json";
 
 /*
@@ -46,6 +47,19 @@ export const VOICE_COST = "@voice";
  */
 export const SYNCED_COST = ":sync";
 
+/**
+ * The key `costs.json` has for a module of `def` running `pd`: its type; after it `:sync`
+ * (`SYNCED_COST`) for its `syncPd`, or, for one of its `variants` but the first, the chosen
+ * option's name in lower case (`fx-reverb:hall`).
+ */
+export function costKey(def: ModuleDef, pd: string): string {
+  if (pd === def.syncPd) return def.type + SYNCED_COST;
+  const at = def.variants?.pd.indexOf(pd) ?? -1;
+  if (at <= 0) return def.type;
+  const options = def.params.find((p) => p.id === def.variants!.param)?.options ?? [];
+  return `${def.type}:${(options[at] ?? String(at)).toLowerCase()}`;
+}
+
 const COSTS: Readonly<Record<string, number>> = measured.costs;
 
 export interface CostPart {
@@ -82,7 +96,7 @@ export function estimateFromAnalysis(analysis: Analysis): CpuEstimate {
   const copiesOf = new Map<ModuleId, number>();
   for (const { instance, def, container, pd } of analysis.modules) {
     const copies = copiesIn(analysis, container);
-    const cost = pd === def.syncPd ? (COSTS[def.type + SYNCED_COST] ?? COSTS[def.type]) : COSTS[def.type];
+    const cost = COSTS[costKey(def, pd)] ?? COSTS[def.type];
     const id = instance.origin?.id ?? instance.as ?? instance.id;
     const part = byModule.get(id) ?? { module: id, name: instance.origin?.name ?? moduleName(instance, def), copies: 0, percent: 0 };
     // A module and its stereo copy add up their copies; a Block's modules run side by side.
@@ -119,7 +133,8 @@ export interface CostBenchModule {
 }
 
 export function costBenchPlan(): CostBenchModule[] {
-  const bench = (def: (typeof moduleDefs)[number], synced: boolean): CostBenchModule => {
+  const bench = (def: (typeof moduleDefs)[number], pd: string): CostBenchModule => {
+    const synced = pd === def.syncPd;
     const voice = (def.voiceInlets ?? []).map(() => "main" as const);
     function feedOf(port: (typeof def.inputs)[number]): string | number {
       if (port.kind === "notes") return "control";
@@ -134,10 +149,13 @@ export function costBenchPlan(): CostBenchModule[] {
     // The values built in (a sample slot), then a Scope's number and voice.
     const built = def.params.filter((p) => p.argument).map((p) => String(p.default));
     const tap = def.tap ? ["0", "-1"] : [];
-    const [type, pd] = synced ? [def.type + SYNCED_COST, def.syncPd!] : [def.type, def.pd];
-    return { type, pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
+    return { type: costKey(def, pd), pd, inlets: [...voice, ...inputs], args: [...built, ...tap].join(" ") };
   };
   // A comment has nothing to run, and a Block runs what it holds.
-  const modules = moduleDefs.filter((def) => !def.comment && !def.block).flatMap((def) => [bench(def, false), ...(def.syncPd ? [bench(def, true)] : [])]);
+  // Each abstraction a module may run: synced, or each of its variants. A loopback module's
+  // second box only reads a line, so its first is what it costs.
+  const modules = moduleDefs
+    .filter((def) => !def.comment && !def.block)
+    .flatMap((def) => [def.pd, ...(def.syncPd ? [def.syncPd] : []), ...(def.variants?.pd.slice(1) ?? [])].map((pd) => bench(def, pd)));
   return [...modules, { type: VOICE_COST, pd: VOICE_ABSTRACTION, inlets: ["control"], args: "" }];
 }

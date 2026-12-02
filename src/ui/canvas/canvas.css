@@ -298,6 +298,11 @@
   text-align: left;
 }
 
+/* A setting the module's choice leaves unused (a Reverb's Size under Hall): faded, still turnable. */
+.tile-row-unused {
+  opacity: 0.35;
+}
+
 .tile-row-knob .tile-knob-badge {
   top: -5px;
   left: 16px;

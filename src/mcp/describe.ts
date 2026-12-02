@@ -70,8 +70,11 @@ const describeOutput = (port: PortDef) => ({ id: port.id, label: port.label, car
 /** Whether a setting can go on an Organelle knob: one with a knob on its tile. */
 export const takesKnob = (param: ParamDef): boolean => !param.options && !param.entry;
 
-function describeSetting(param: ParamDef) {
+function describeSetting(param: ParamDef, def?: ModuleDef) {
   if (param.options) return { id: param.id, label: param.label, options: param.options, default: param.options[param.default] };
+  // A setting that only some options of a choice use: which ("onlyWith": { algorithm: ["Room", "Hall"] }).
+  const choice = param.onlyWhen && def?.params.find((p) => p.id === param.onlyWhen!.param);
+  const onlyWith = choice ? { onlyWith: { [choice.id]: param.onlyWhen!.values.map((v) => choice.options?.[v] ?? v) } } : {};
   return {
     id: param.id,
     label: param.label,
@@ -82,6 +85,7 @@ function describeSetting(param: ParamDef) {
     ...(param.step ? { step: param.step } : {}),
     ...(param.curve === "exp" ? { curve: "exp" } : {}),
     ...(takesKnob(param) ? {} : { organelleKnob: false }),
+    ...onlyWith,
   };
 }
 
@@ -107,7 +111,7 @@ export function describeDef(def: ModuleDef) {
     ...(def.place === "outside" ? { runs: "once, outside the voices and the unison groups only" } : {}),
     inputs: def.inputs.map(describeInput),
     outputs: def.outputs.map(describeOutput),
-    settings: def.params.map(describeSetting),
+    settings: def.params.map((param) => describeSetting(param, def)),
   };
 }
 

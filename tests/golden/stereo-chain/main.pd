@@ -12,7 +12,7 @@
 #X obj 160 240 ge-keyboard;
 #X obj 290 205 sig~ 1;
 #X obj 550 30 loadbang;
-#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-depth 0.25 \; ge1-mode 0 \; ge1-syncmode 0 \; ge2-level 1 \; ge3-attack 5 \; ge3-decay 200 \; ge3-sustain 0.6 \; ge3-release 100 \; ge4-size 0.5 \; ge4-decay 0.4 \; ge4-damp 0.4 \; ge4-mix 0.5 \; ge5-cutoff 3000 \; ge5-mod 36 \; ge5-res 0.2 \; ge5-tracking 0 \; ge6-level 0.25;
+#X msg 550 65 \; ge1-tune 0 \; ge1-fine 0 \; ge1-depth 0.25 \; ge1-mode 0 \; ge1-syncmode 0 \; ge2-level 1 \; ge3-attack 5 \; ge3-decay 200 \; ge3-sustain 0.6 \; ge3-release 100 \; ge4-algorithm 0 \; ge4-size 0.5 \; ge4-decay 0.4 \; ge4-damp 0.3 \; ge4-tone 3000 \; ge4-mix 0.5 \; ge5-cutoff 3000 \; ge5-mod 36 \; ge5-res 0.2 \; ge5-tracking 0 \; ge6-level 0.25;
 #X connect 1 0 2 0;
 #X connect 1 1 2 1;
 #X connect 2 0 3 0;
@@ -33,6 +33,7 @@
 #X connect 11 0 6 2;
 #X connect 11 0 6 3;
 #X connect 11 0 6 4;
+#X connect 11 0 6 5;
 #X connect 11 0 7 2;
 #X connect 11 0 7 4;
 #X connect 11 0 7 5;

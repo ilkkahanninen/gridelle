@@ -138,6 +138,41 @@ export const stereoChain: PatchDocument = voiced({
 }, ["ge4", "ge5", "ge6"]);
 
 /**
+ * A shimmer patched by hand: the voices into a Mixer and a Reverb (Hall), whose output also
+ * goes through a Pitch Shift an octave up, a Low-pass and a Feedback back into the Mixer, so
+ * that the tail climbs an octave at every pass. The cable from the Feedback runs back
+ * upstream: a loop that only a loopback module lets through.
+ */
+export const shimmerLoop: PatchDocument = voiced({
+  version: DOCUMENT_VERSION,
+  name: "Shimmer Loop",
+  voices: 3,
+  modules: [
+    { id: "ge1", type: "osc-saw", x: 0, y: 0, params: {} },
+    { id: "ge2", type: "amp", x: 2, y: 0, params: {} },
+    { id: "ge3", type: "env-adsr", x: 0, y: 3, params: { release: 100 } },
+    { id: "ge4", type: "mixer", x: 5, y: 0, params: {} },
+    { id: "ge5", type: "fx-reverb", x: 8, y: 0, params: { algorithm: 2, decay: 0.8, mix: 0.5 } },
+    { id: "ge6", type: "audio-out", x: 11, y: 0, params: {} },
+    { id: "ge7", type: "fx-pitch-shift", x: 8, y: 5, params: { shift: 12 } },
+    { id: "ge8", type: "filter-lp", x: 11, y: 5, params: { cutoff: 3000 } },
+    { id: "ge9", type: "feedback", x: 14, y: 5, params: { level: 0.4 } },
+  ],
+  cables: [
+    { from: { module: "ge1", port: "out" }, to: { module: "ge2", port: "in" } },
+    { from: { module: "ge3", port: "out" }, to: { module: "ge2", port: "cv" } },
+    { from: { module: "ge2", port: "out" }, to: { module: "ge4", port: "in1" } },
+    { from: { module: "ge4", port: "out" }, to: { module: "ge5", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge6", port: "in" } },
+    { from: { module: "ge5", port: "out" }, to: { module: "ge7", port: "in" } },
+    { from: { module: "ge7", port: "out" }, to: { module: "ge8", port: "in" } },
+    { from: { module: "ge8", port: "out" }, to: { module: "ge9", port: "in" } },
+    { from: { module: "ge9", port: "out" }, to: { module: "ge4", port: "in2" } },
+  ],
+  pages: [],
+}, ["ge4", "ge5", "ge6", "ge7", "ge8", "ge9"]);
+
+/**
  * The stereo tools: the voices panned right of the middle, an LFO moving them, then taken
  * apart by Split. Its sides go back together in Join, and its mid and a narrowed side in
  * M/S Join; a Mixer, which the two pairs make run twice, adds them up.
@@ -447,9 +482,10 @@ export const voiceEffects: PatchDocument = voiced({
 }, ["ge7"]);
 
 /**
- * The modules that wrap objects of Pd itself: the filters in a row, the three reverbs after
- * the Amp, a Sample & Hold of noise on the Ladder's Mod and a Follower on the Soft Low-pass.
- * The Cavern is mixed in very low, because it cannot ring for less than two seconds.
+ * The modules that wrap objects of Pd itself: the filters in a row, the Reverb's three
+ * algorithms of Pd's (Cavern, Room, Hall) after the Amp, a Sample & Hold of noise on the
+ * Ladder's Mod and a Follower on the Soft Low-pass. The Cavern is mixed in very low, because
+ * it cannot ring for less than two seconds.
  */
 export const flavours: PatchDocument = voiced({
   version: DOCUMENT_VERSION,
@@ -463,9 +499,9 @@ export const flavours: PatchDocument = voiced({
     { id: "ge5", type: "filter-soft-hp", x: 8, y: 0, params: { cutoff: 80 } },
     { id: "ge6", type: "amp", x: 10, y: 0, params: {} },
     { id: "ge7", type: "env-adsr", x: 10, y: 3, params: { release: 100 } },
-    { id: "ge8", type: "fx-cavern", x: 11, y: 0, params: { mix: 0.03 } },
-    { id: "ge9", type: "fx-room", x: 13, y: 0, params: { decay: 0.3 } },
-    { id: "ge10", type: "fx-hall", x: 15, y: 0, params: { decay: 0.3 } },
+    { id: "ge8", type: "fx-reverb", x: 11, y: 0, params: { algorithm: 3, decay: 5, mix: 0.03 } },
+    { id: "ge9", type: "fx-reverb", x: 13, y: 0, params: { algorithm: 1, decay: 0.3 } },
+    { id: "ge10", type: "fx-reverb", x: 15, y: 0, params: { algorithm: 2, decay: 0.3 } },
     { id: "ge11", type: "audio-out", x: 17, y: 0, params: { level: 0.2 } },
     { id: "ge12", type: "noise", x: 0, y: 4, params: {} },
     { id: "ge13", type: "sample-hold", x: 1, y: 4, params: {} },
@@ -1264,6 +1300,7 @@ export const fixtures = {
   "basic-synth": basicSynth,
   "shared-filter": sharedFilter,
   "stereo-chain": stereoChain,
+  "shimmer-loop": shimmerLoop,
   "stereo-tools": stereoTools,
   multiband,
   blocks,

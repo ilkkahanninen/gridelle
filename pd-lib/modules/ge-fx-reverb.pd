@@ -109,7 +109,10 @@
 #X obj 330 730 -~;
 #X obj 330 790 +~;
 #X obj 330 830 outlet~;
-#X text 630 470 Inlets: in - size - decay (s) - damp - mix. Outlets: left - right. Four delays that feed themselves through a low-pass (Damp) \, each with the gain that makes it fall 60 dB in Decay seconds \, then two all-pass delays a side.;
+#X text 630 470 Inlets: in - size - decay (s) - damp - tone - mix. Outlets: left - right. The Reverb's Schroeder algorithm: four delays that feed themselves through a low-pass (Damp) \, each with the gain that makes it fall 60 dB in Decay seconds \, then two all-pass delays a side. Tone is the other algorithms' and goes nowhere here.;
+#X obj 275 20 inlet~;
+#X obj 1100 70 r \$1-tone;
+#X obj 1100 100 r \$1-algorithm;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;

@@ -1,8 +1,9 @@
 import { isStereo } from "../model/types";
 import { containerOf, groupParent, groupsOf, placement } from "../model/area";
-import { DOCUMENT_VERSION, notesAtOnce, transposition, voicingOf, type BlockContent, type BlockPort, type PatchDocument } from "../model/types";
+import { DOCUMENT_VERSION, notesAtOnce, transposition, voicingOf, type BlockContent, type BlockPort, type ModuleInstance, type PatchDocument } from "../model/types";
 import { defOf } from "../modules/block";
 import { getModuleDef } from "../modules/registry";
+import type { ModuleDef } from "../modules/types";
 
 /**
  * A string that changes exactly when the compiled patch's structure changes:
@@ -41,7 +42,7 @@ function blockStructure(content: BlockContent): unknown {
         m.type,
         containerOf(inside, m),
         m.bypassed ? 1 : 0,
-        (defOf(m)?.params ?? []).filter((p) => p.argument).map((p) => m.params[p.id] ?? p.default),
+        builtInto(defOf(m), m),
         Object.entries(m.precords ?? {})
           .filter(([, enabled]) => !enabled)
           .map(([p]) => p)
@@ -50,6 +51,14 @@ function blockStructure(content: BlockContent): unknown {
       ]),
     content.cables.map((c) => [c.from.module, c.from.port, c.to.module, c.to.port]),
   ];
+}
+
+/**
+ * The settings that are built into the patch instead of sent to it: the creation arguments,
+ * and the choice that picks a module's abstraction (`ModuleDef.variants`).
+ */
+function builtInto(def: ModuleDef | undefined, m: ModuleInstance): number[] {
+  return (def?.params ?? []).filter((p) => p.argument || p.id === def?.variants?.param).map((p) => m.params[p.id] ?? p.default);
 }
 
 export function structureKey(doc: PatchDocument): string {
@@ -77,7 +86,7 @@ export function structureKey(doc: PatchDocument): string {
       containerOf(doc, m),
       onKnobs.has(m.id) ? (m.name?.trim() ?? "") : "",
       m.bypassed ? 1 : 0,
-      (getModuleDef(m.type)?.params ?? []).filter((p) => p.argument).map((p) => m.params[p.id] ?? p.default),
+      builtInto(getModuleDef(m.type), m),
       Object.entries(m.precords ?? {})
         .filter(([, enabled]) => !enabled)
         .map(([port]) => port)

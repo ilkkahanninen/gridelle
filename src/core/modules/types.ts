@@ -94,6 +94,12 @@ export interface ParamDef {
    * what names an object needs when it is created: which sample a module plays.
    */
   argument?: boolean;
+  /**
+   * The setting matters only while the choice `param` of the same module is one of `values`
+   * (option indexes): a Reverb's Size is the Schroeder algorithm's alone. Elsewhere it is
+   * still there and still sent, and the tile draws its knob faded.
+   */
+  onlyWhen?: { param: string; values: number[] };
 }
 
 export type Category =
@@ -139,6 +145,22 @@ export interface ModuleDef {
    * nowhere.
    */
   syncPd?: string;
+  /**
+   * The abstraction is picked by the choice `param`: `pd[i]` runs while option `i` is chosen
+   * (`pd[0]` is the module's `pd`), and choosing another reloads the patch (`structureKey`).
+   * Every one has the same inlets, outlets and receivers, `param`'s too, which goes nowhere:
+   * the Reverb's four algorithms.
+   */
+  variants?: { param: string; pd: readonly string[] };
+  /**
+   * The module's outputs depend on none of its inputs within a block, so a cable from one of
+   * them may run back upstream into what feeds it: a loop through the module is no loop.
+   * Pd sorts a whole abstraction as one step, so the module is two boxes: `pd`, with its
+   * inlets and receivers, and this one, with its outlets, joined by a delay line named after
+   * the module's id (a Feedback). Such a module never passes its signal on when taken out of
+   * a chain.
+   */
+  loopback?: string;
   /**
    * `outside`: the module can only run once for the whole patch, so its tile may not be in
    * the voice area (Audio Out, Audio In, the Recorder). Without it a module goes anywhere.

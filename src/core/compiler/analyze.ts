@@ -246,6 +246,13 @@ export interface UsedSample {
 const LONG_SAMPLE_SECONDS = 20;
 
 /** The values a module's abstraction gets as creation arguments after its id (`ParamDef.argument`). */
+/** The abstraction a module with `variants` runs: the one for its choice, kept within the list. */
+export function variantPd(def: ModuleDef, instance: ModuleInstance): string {
+  const { param, pd } = def.variants!;
+  const chosen = instance.params[param] ?? def.params.find((p) => p.id === param)?.default ?? 0;
+  return pd[Math.min(pd.length - 1, Math.max(0, Math.round(chosen)))];
+}
+
 export function argumentValues({ instance, def }: Pick<ResolvedModule, "instance" | "def">): number[] {
   return def.params
     .filter((param) => param.argument)
@@ -327,7 +334,7 @@ export function analyze(edited: PatchDocument): Analysis {
         def,
         scope: inVoices ? "voice" : "global",
         container: container ?? (inVoices ? VOICE : MAIN),
-        pd: synced ? def.syncPd! : def.pd,
+        pd: def.variants ? variantPd(def, instance) : synced ? def.syncPd! : def.pd,
       });
       if (container === null) {
         const edge = placement(doc, instance) === "across" ? "the voice area: move it into the voices or out of them" : "a unison group: move it into the group or out of it";
@@ -452,8 +459,12 @@ export function analyze(edited: PatchDocument): Analysis {
     }
   }
 
+  // A loopback module (a Feedback) gives out what came in a block before: a way through it
+  // is no loop, so nothing leads on from it.
+  const loopback = (id: ModuleId) => !!byId.get(id)?.def.loopback;
   const downstream = new Map<ModuleId, ModuleId[]>();
   for (const wire of wires) {
+    if (loopback(wire.from)) continue;
     downstream.set(wire.from, [...(downstream.get(wire.from) ?? []), wire.to]);
   }
 
@@ -473,7 +484,7 @@ export function analyze(edited: PatchDocument): Analysis {
   for (const id of byId.keys()) visit(id, []);
   if (inLoop.size > 0) {
     const names = [...inLoop].map((id) => called(byId.get(id)!)).join(" → ");
-    error("feedback-loop", `These modules form a feedback loop, which is not supported yet: ${names}.`, [...inLoop][0]);
+    error("feedback-loop", `These modules form a loop, which Pd cannot run: ${names}. A Feedback module in it would let it through.`, [...inLoop][0]);
   }
 
   // Pd runs a container as one object, [clone], so a path that leaves the voice area or a
@@ -495,6 +506,7 @@ export function analyze(edited: PatchDocument): Analysis {
     let found = false;
     for (let i = 0; i < queue.length && !found; i++) {
       const id = queue[i];
+      if (loopback(id)) continue;
       if (wires.some((w) => w.from === id && !w.notes && within(w.to, key))) {
         const path: ModuleId[] = [];
         for (let at: ModuleId | null = id; at; at = via.get(at) ?? null) path.unshift(at);

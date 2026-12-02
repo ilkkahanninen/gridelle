@@ -1,0 +1,5 @@
+#N canvas 0 0 500 200 12;
+#X obj 30 20 delread~ \$1-fb 0;
+#X obj 30 60 outlet~;
+#X text 200 20 The output side of a Feedback: what ge-feedback wrote. In a loop it runs before the input side and so gives the block before.;
+#X connect 0 0 1 0;

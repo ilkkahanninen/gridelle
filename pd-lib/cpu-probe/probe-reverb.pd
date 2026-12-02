@@ -14,6 +14,8 @@
 #X obj 160 210 s p\$1-damp;
 #X msg 230 180 0.3;
 #X obj 230 210 s p\$1-mix;
+#X msg 300 180 3000;
+#X obj 300 210 s p\$1-tone;
 #X text 20 260 A copy of the module - on while the bank's count is above this copy's number.;
 #X connect 0 0 1 0;
 #X connect 1 0 2 0;
@@ -22,6 +24,7 @@
 #X connect 5 0 3 2;
 #X connect 5 0 3 3;
 #X connect 5 0 3 4;
+#X connect 5 0 3 5;
 #X connect 6 0 7 0;
 #X connect 7 0 8 0;
 #X connect 6 0 9 0;
@@ -30,3 +33,5 @@
 #X connect 11 0 12 0;
 #X connect 6 0 13 0;
 #X connect 13 0 14 0;
+#X connect 6 0 15 0;
+#X connect 15 0 16 0;
