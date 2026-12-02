@@ -284,16 +284,51 @@ const BLOCK: usize = 64;
 /// A tape of a tenth of a second: 69 blocks.
 const TAPE: usize = 69 * BLOCK;
 
+/// What the Recorder makes of its In: Pd's `[hip~ 5]` (nothing near 0 Hz goes onto the tape),
+/// from rest when the patch opened and on through every stretch it is given.
+#[derive(Default)]
+struct DcBlocker {
+    last: f32,
+}
+
+impl DcBlocker {
+    fn run(&mut self, signal: &[f32]) -> Vec<f32> {
+        let coefficient = 1.0 - 5.0 * 2.0 * std::f32::consts::PI / SAMPLE_RATE;
+        let normal = 0.5 * (1.0 + coefficient);
+        signal
+            .iter()
+            .map(|x| {
+                let next = x + coefficient * self.last;
+                let out = normal * (next - self.last);
+                self.last = next;
+                out
+            })
+            .collect()
+    }
+}
+
+fn dc_blocked(signal: &[f32]) -> Vec<f32> {
+    DcBlocker::default().run(signal)
+}
+
+/// What the Recorder writes of a value: as it is within +-1, past that 1 plus the tanh of
+/// the part past it.
+fn knee(x: f32) -> f32 {
+    let within = x.clamp(-1.0, 1.0);
+    within + (x - within).tanh()
+}
+
 fn tape(pd: &mut Pd) -> Vec<f32> {
     pd.read_array("ge-sample-0").expect("the tape has a table")
 }
 
 fn recorder(pd: &mut Pd, dir: &Path) {
     // The tape starts at the second block the patch runs, and from then on what goes in
-    // is on the tape at the place it went in, lap after lap.
+    // (less what is near 0 Hz) is on the tape at the place it went in, lap after lap.
     with_recorder(pd, dir, 0.1, Some(0), &[], &[NOISE_IN], |pd| {
         assert_eq!(tape(pd).len(), TAPE);
         let (out, input) = render(pd, BLOCK + 3 * TAPE);
+        let input = dc_blocked(&input);
         let lap = |n: usize| &input[BLOCK + n * TAPE..BLOCK + (n + 1) * TAPE];
         let on_tape = tape(pd);
         for i in [0, 1, 63, 64, 1000, TAPE - 1] {
@@ -335,16 +370,18 @@ fn recorder(pd: &mut Pd, dir: &Path) {
         assert_ne!(tape(pd), before, "the input at 1 does");
     });
 
-    // Overdub keeps the old sound under the new: all of it at 1, half at 0.5.
+    // Overdub keeps the old sound under the new: all of it at 1, half at 0.5. What adds up
+    // past +-1 is softened as it is written.
     for overdub in [1.0, 0.5] {
         with_recorder(pd, dir, 0.1, Some(0), &[], &[NOISE_IN], |pd| {
             pd.send_float("t1-overdub", overdub);
             let (_, input) = render(pd, BLOCK + 3 * TAPE);
+            let input = dc_blocked(&input);
             let lap = |n: usize| &input[BLOCK + n * TAPE..BLOCK + (n + 1) * TAPE];
             let on_tape = tape(pd);
             for i in [1000, 3000, TAPE - 1] {
                 // (From place 1000 on, the first lap too was recorded with the switch fully on.)
-                let expected = lap(2)[i] + overdub * (lap(1)[i] + overdub * lap(0)[i]);
+                let expected = knee(lap(2)[i] + overdub * knee(lap(1)[i] + overdub * knee(lap(0)[i])));
                 close(on_tape[i], expected, 1e-4, &format!("with Overdub at {overdub}, place {i} holds the laps added up"));
             }
         });
@@ -357,6 +394,7 @@ fn recorder(pd: &mut Pd, dir: &Path) {
             let size = blocks * BLOCK;
             assert_eq!(tape(pd).len(), size);
             let (_, input) = render(pd, BLOCK + 3000 * size);
+            let input = dc_blocked(&input);
             let worst = tape(pd).iter().zip(&input[input.len() - size..]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
             assert!(worst < 1e-5, "a tape of {blocks} blocks after 3000 laps holds the last lap, worst difference {worst}");
         });
@@ -365,11 +403,13 @@ fn recorder(pd: &mut Pd, dir: &Path) {
     // Once: a rise of Record goes back to the start and records one lap, then no more.
     with_recorder(pd, dir, 0.1, Some(1), &[], &[NOISE_IN], |pd| {
         set(pd, &[("t1-mode", 1.0), ("t1-record", 0.0)]);
-        render(pd, BLOCK + TAPE + 640);
+        let (_, earlier) = render(pd, BLOCK + TAPE + 640);
         let before = tape(pd);
         pd.send_float("t1-record", 1.0);
         // The knob reaches a half 10 ms after it is turned; the lap starts at a block after that.
         let (position, input) = render(pd, 3 * TAPE);
+        // The filter at In has run since the patch opened.
+        let input = dc_blocked(&[earlier, input].concat()).split_off(BLOCK + TAPE + 640);
         let start = (1..position.len()).find(|&n| position[n] < position[n - 1]).expect("the tape goes back to its start");
         assert!(start < 1024 && start % BLOCK == 0, "at the start of a block soon after the rise, at sample {start}");
         let on_tape = tape(pd);
@@ -399,6 +439,12 @@ fn tape_head(pd: &mut Pd, dir: &Path) {
     let head = ["ge-tape-head t2 0", "r t-in0", "sig~ 1"];
     let wires = [[8, 0, 3, 0], [9, 0, 10, 0], [10, 0, 8, 0]];
     with_recorder(pd, dir, 0.1, None, &head, &[NOISE_IN, wires[0], wires[1], wires[2]], |pd| {
+        // What went in, as the Recorder writes it: without what is near 0 Hz.
+        let mut written = DcBlocker::default();
+        let mut render = |pd: &mut Pd, samples: usize| {
+            let (out, input) = render(pd, samples);
+            (out, written.run(&input))
+        };
         // What went in comes out Delay later, give or take the blocks the place of the
         // recording takes to reach the head: none, one or two, always the same in a patch.
         pd.send_float("t2-delay", 20.0);
@@ -454,9 +500,10 @@ fn tape_head(pd: &mut Pd, dir: &Path) {
         assert!([2205, 2269, 2333].contains(&period), "every 50 ms, give or take the blocks of the patch: {period}");
         for (n, pair) in clicks.windows(2).enumerate().take(4) {
             assert_eq!(pair[1].0 - pair[0].0, period, "echo {n} is as far from the next as the first");
-            close(pair[1].1 / pair[0].1, 0.5, 1e-4, &format!("echo {} is half the level of the one before", n + 1));
+            close(pair[1].1 / pair[0].1, 0.5, 1e-3, &format!("echo {} is half the level of the one before", n + 1));
         }
-        close(clicks[0].1, 1.0, 1e-4, "the first echo is the click itself");
+        // (The click goes onto the tape without what is near 0 Hz: a hair less, and a faint tail.)
+        close(clicks[0].1, 1.0, 1e-3, "the first echo is the click itself");
     });
 }
 
@@ -743,6 +790,66 @@ fn slots(pd: &mut Pd, dir: &Path, events: &std::sync::mpsc::Receiver<PdEvent>) {
     }
 }
 
+fn peak(signal: &[f32]) -> f32 {
+    signal.iter().fold(0.0, |m, s| m.max(s.abs()))
+}
+
+/// A loop through the tape, which no cable closes: a Tape Head 50 ms behind the Recorder on a
+/// tape of half a second, through the boxes `way` (in a row), plus what `t-in` sets (a
+/// `vline~`), back into the Recorder. The left channel is the head. `feed` runs once the tape
+/// has gone round once; then `seconds` are rendered, and the tape's highest value and its
+/// mean are taken at each second, with the last second of the head.
+fn tape_loop(pd: &mut Pd, dir: &Path, way: &[&str], seconds: usize, feed: impl FnOnce(&mut Pd)) -> (Vec<(f32, f32)>, Vec<f32>) {
+    let mut more = vec!["ge-tape-head t2 0", "+~", "r t-in", "vline~"];
+    more.extend(way);
+    // 8 the head, 9 the sum, 10 and 11 the vline~, from 12 the way back.
+    let mut wires = vec![[8, 0, 3, 0], [10, 0, 11, 0], [11, 0, 9, 0], [9, 0, 1, 0]];
+    let mut last = 8;
+    for i in 0..way.len() {
+        wires.push([last, 0, 12 + i, 0]);
+        last = 12 + i;
+    }
+    wires.push([last, 0, 9, 1]);
+    with_recorder(pd, dir, 0.5, None, &more, &wires, |pd| {
+        pd.send_float("t2-delay", 50.0);
+        render(pd, 22050);
+        feed(pd);
+        let mut laps = Vec::new();
+        let mut out = Vec::new();
+        for _ in 0..seconds {
+            out = render(pd, 44100).0;
+            let on_tape = tape(pd);
+            let top = on_tape.iter().fold(0.0f32, |m, v| if v.is_finite() { m.max(v.abs()) } else { f32::INFINITY });
+            laps.push((top, on_tape.iter().sum::<f32>() / on_tape.len() as f32));
+        }
+        (laps, out)
+    })
+}
+
+/// A loop through the tape over unity cannot run away (to infinity, or past 2^64, where Pd's
+/// delay lines write 0 and the sound stutters), and cannot creep to a rail at 0 Hz.
+fn tape_loops(pd: &mut Pd, dir: &Path) {
+    use gridelle_lib::engine::pd::Atom::Float;
+    // A tape echo at 1.5 times: a click comes back louder every time, and is held.
+    let (laps, out) = tape_loop(pd, dir, &["*~ 1.5"], 10, |pd| {
+        pd.send_message("t-in", "list", &[Float(0.5), Float(0.0), Float(0.0)]);
+        pd.send_message("t-in", "list", &[Float(0.0), Float(0.0), Float(1000.0 / SAMPLE_RATE)]);
+    });
+    let held = laps.iter().map(|l| l.0).fold(0.0f32, f32::max);
+    let top = held;
+    assert!(top <= 2.0, "an echo over unity is held on the tape within 2, at most {top}: {laps:?}");
+    assert!(out.iter().all(|v| v.is_finite()) && peak(&out) > 1.0, "and still plays, peak {}", peak(&out));
+    // Over unity at 0 Hz alone (a low-pass at 1 Hz, times 1.5): a step in dies away.
+    let (laps, _) = tape_loop(pd, dir, &["lop~ 1", "*~ 1.5"], 6, |pd| {
+        pd.send_message("t-in", "list", &[Float(0.1)]);
+        render(pd, 22050);
+        pd.send_message("t-in", "list", &[Float(0.0)]);
+    });
+    let (top, mean) = *laps.last().unwrap();
+    assert!(top < 1e-3 && mean.abs() < 1e-4, "a step into a loop over unity at 0 Hz dies away, at {top} and {mean}: {laps:?}");
+    println!("tape loops: an echo at 1.5 x is held on the tape within {held:.3}; a step at 0 Hz dies away to {top:.6}");
+}
+
 #[test]
 fn sample_modules_do_what_they_are_designed_to() {
     let events = Pd::init().expect("first init returns the event stream");
@@ -757,6 +864,7 @@ fn sample_modules_do_what_they_are_designed_to() {
     play_head(&mut pd, &dir);
     recorder(&mut pd, &dir);
     tape_head(&mut pd, &dir);
+    tape_loops(&mut pd, &dir);
     grains(&mut pd, &dir);
     grains_behind_the_recording(&mut pd, &dir);
 
